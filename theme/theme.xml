@@ -19,7 +19,6 @@
 		<mono>${themePath}/fonts/GeistMono-Regular.ttf</mono>
 
 		<consoleName>Art Console</consoleName>
-		<consoleNote>A handheld for looking at art.</consoleNote>
 	</variables>
 
 	<include>./views/home.xml</include>

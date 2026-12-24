@@ -33,20 +33,9 @@
 			<verticalAlignment>top</verticalAlignment>
 			<zIndex>10</zIndex>
 		</text>
-		<text name="note" extra="true">
-			<pos>0.03056 0.53</pos>           <!-- 22, 254 -->
-			<size>0.64 0.07083</size>
-			<text>${consoleNote}</text>
-			<fontPath>${regular}</fontPath>
-			<fontSize>0.05</fontSize>         <!-- 24px -->
-			<color>${ink}</color>
-			<alignment>left</alignment>
-			<verticalAlignment>center</verticalAlignment>
-			<zIndex>10</zIndex>
-		</text>
 
-		<!-- Battery, across from the note. The launcher writes the text ("62%") and
-		     sizes the box to fit it, so it is placed by its right edge. -->
+		<!-- Battery, at the bottom right of the title block. The launcher writes the
+		     text ("62%") and sizes the box to fit it, so it is placed by its right edge. -->
 		<batteryText name="battery">
 			<pos>0.96944 0.53</pos>           <!-- right edge 698 -->
 			<origin>1 0</origin>
