@@ -26,7 +26,7 @@ From reviews, not measured. `device/probe.sh` reports what the unit actually has
 
 ## Design
 
-The spec sheet from marcopeyfuss.com: black on white, one line weight, Geist and Geist Mono, and `#FFE500` as the only color. Adjusted for a small, dense screen:
+The spec sheet from marcopeyfuss.com: black on white, one line weight, Host Grotesk and Geist Mono, and `#FFE500` as the only color. Adjusted for a small, dense screen:
 
 - 2px rules instead of 1px.
 - 18px or larger for all text.

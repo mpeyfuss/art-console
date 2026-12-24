@@ -13,9 +13,9 @@
 		<ink>000000</ink>
 		<highlight>FFE500</highlight>
 
-		<display>${themePath}/fonts/Geist-Display.ttf</display>
-		<bold>${themePath}/fonts/Geist-SemiBold.ttf</bold>
-		<regular>${themePath}/fonts/Geist-Regular.ttf</regular>
+		<display>${themePath}/fonts/HostGrotesk-Display.ttf</display>
+		<bold>${themePath}/fonts/HostGrotesk-SemiBold.ttf</bold>
+		<regular>${themePath}/fonts/HostGrotesk-Regular.ttf</regular>
 		<mono>${themePath}/fonts/GeistMono-Regular.ttf</mono>
 
 		<consoleName>Art Console</consoleName>

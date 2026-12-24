@@ -65,4 +65,4 @@ Text and colors are at the top of `theme/theme.xml`. The home screen is `theme/v
 
 Then `device/deploy.sh theme` copies only the skin.
 
-The fonts are [Geist](https://github.com/vercel/geist-font), under the SIL Open Font License, converted from the files on marcopeyfuss.com. `Geist-Display` is the semibold with tighter spacing built in, because EmulationStation can't adjust letter spacing. They only cover Latin characters; others fall back to EmulationStation's own fonts.
+The fonts are [Host Grotesk](https://github.com/Element-Type/HostGrotesk) and [Geist Mono](https://github.com/vercel/geist-font), under the SIL Open Font License (copies in `theme/fonts/`). `HostGrotesk-Display` is the semibold with tighter spacing built in, because EmulationStation can't adjust letter spacing. Characters a font doesn't have fall back to EmulationStation's own fonts.
