@@ -66,3 +66,7 @@ Text and colors are at the top of `theme/theme.xml`. The home screen is `theme/v
 Then `device/deploy.sh theme` copies only the skin.
 
 The fonts are [Host Grotesk](https://github.com/Element-Type/HostGrotesk) and [Geist Mono](https://github.com/vercel/geist-font), under the SIL Open Font License (copies in `theme/fonts/`). `HostGrotesk-Display` is the semibold with tighter spacing built in, because EmulationStation can't adjust letter spacing. Characters a font doesn't have fall back to EmulationStation's own fonts.
+
+## License
+
+[MIT](LICENSE), except the fonts in `theme/fonts/`, which are under the SIL Open Font License. The artworks named in `collection/collection.toml` belong to their artists and aren't included.
