@@ -124,9 +124,10 @@ def probe(src: Path) -> tuple[float, bool, int]:
 
 
 def convert_motion(
-    src: Path, out_dir: Path, posters: Path, slug: str, min_seconds: float
-) -> tuple[Path, Path]:
-    out, poster = out_dir / f"{slug}.mp4", posters / f"{slug}.jpg"
+    src: Path, out_dir: Path, images: Path, slug: str, min_seconds: float
+) -> tuple[Path, Path, Path]:
+    """Return the work, its still, and the video the list plays beside its name."""
+    out, poster = out_dir / f"{slug}.mp4", images / f"{slug}.jpg"
     seconds, has_audio, longest = probe(src)
     scaler = "neighbor" if longest <= PIXEL_ART_MAX else "lanczos"
     fit = (
@@ -145,6 +146,16 @@ def convert_motion(
         "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-profile:v", "main",
         *audio, "-movflags", "+faststart", str(once),
     )  # fmt: skip
+    # The list plays works silently. The console may remember that a video was
+    # muted and keep the work silent when it is opened, so rather than muting it,
+    # give the list a copy without sound. The list repeats it by itself.
+    preview = out
+    if has_audio:
+        preview = images / f"{slug}.mp4"
+        run(
+            "ffmpeg", "-y", "-v", "error", "-i", str(once), "-an", "-c", "copy",
+            "-movflags", "+faststart", str(preview),
+        )  # fmt: skip
     # Batocera's viewer closes when a video ends, so short loops are repeated.
     # Copying the encoded frames keeps this quick.
     if 0 < seconds < min_seconds:
@@ -157,11 +168,17 @@ def convert_motion(
     else:
         once.rename(out)
     run("ffmpeg", "-y", "-v", "error", "-i", str(out), "-frames:v", "1", "-q:v", "2", str(poster))
-    return out, poster
+    return out, poster, preview
 
 
 def add_entry(
-    gamelist: ET.Element, number: int, work: dict, media: Path, poster: Path | None, root: Path
+    gamelist: ET.Element,
+    number: int,
+    work: dict,
+    media: Path,
+    poster: Path | None,
+    preview: Path | None,
+    root: Path,
 ) -> None:
     game = ET.SubElement(gamelist, "game")
 
@@ -174,8 +191,8 @@ def add_entry(
     put("sortname", f"{number:03d}")  # keeps collection.toml's order
     put("desc", work.get("notes"))
     put("image", f"./{(poster or media).relative_to(root).as_posix()}")
-    if poster:
-        put("video", f"./{media.relative_to(root).as_posix()}")
+    if preview:
+        put("video", f"./{preview.relative_to(root).as_posix()}")
     # EmulationStation has fixed field names; the theme relabels these.
     put("developer", work.get("artist"))
     put("genre", work.get("medium"))
@@ -217,10 +234,12 @@ def main() -> None:
         slug = f"{number:03d}-{slugify(work['title'])}"
         print(f"{number:3d}/{len(art)}  {work['title']}")
         if src.suffix.lower() in MOTION:
-            media, poster = convert_motion(src, args.output, posters, slug, args.min_seconds)
+            media, poster, preview = convert_motion(
+                src, args.output, posters, slug, args.min_seconds
+            )
         else:
-            media, poster = convert_still(src, args.output, slug), None
-        add_entry(gamelist, number, work, media, poster, args.output)
+            media, poster, preview = convert_still(src, args.output, slug), None, None
+        add_entry(gamelist, number, work, media, poster, preview, args.output)
 
     ET.indent(gamelist, space="\t")
     ET.ElementTree(gamelist).write(

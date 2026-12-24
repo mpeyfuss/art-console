@@ -44,3 +44,10 @@ artist = "mathcastles"
 file = "torch-01.gif"
 title = "torch 01"
 artist = "macbeth"
+
+[[artwork]]
+file = "noise.mp4"
+title = "noise"
+artist = "Joe Pease"
+year = 2024
+medium = "Video, sound"
