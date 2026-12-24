@@ -7,7 +7,10 @@
 			<path>${themePath}/art/frame.png</path>
 			<cornerSize>16 16</cornerSize>
 			<color>FFFFFF</color>
-			<!-- Behind menus, and around a work when it is opened full screen -->
+			<!-- Behind menus, and around a work when it is opened full screen.
+			     After a game closes, EmulationStation forgets this and goes back to
+			     its own see-through scroll_gradient.png, so resources/ replaces that
+			     file with black too. -->
 			<fadePath>${themePath}/art/black.png</fadePath>
 		</menuBackground>
 		<menuText name="menutitle">
