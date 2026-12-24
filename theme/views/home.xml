@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Home: title block on top, one row per section below. -->
+<theme>
+	<formatVersion>7</formatVersion>
+	<view name="system" defaultTransition="instant">
+
+		<!-- The sheet: 8px margin, 2px border -->
+		<image name="paper" extra="true">
+			<pos>0 0</pos>
+			<size>1 1</size>
+			<path>${themePath}/art/white.png</path>
+			<color>${paper}</color>
+			<zIndex>0</zIndex>
+		</image>
+		<ninepatch name="sheet" extra="true">
+			<pos>0.01111 0.01667</pos>        <!-- 8, 8 -->
+			<size>0.97778 0.96667</size>      <!-- 704 x 464 -->
+			<path>${themePath}/art/frame.png</path>
+			<cornerSize>16 16</cornerSize>
+			<zIndex>1</zIndex>
+		</ninepatch>
+
+		<!-- Title block -->
+		<text name="title" extra="true">
+			<pos>0.03056 0.03333</pos>        <!-- 22, 16 -->
+			<size>0.8 0.5</size>
+			<text>${consoleName}</text>
+			<fontPath>${display}</fontPath>
+			<fontSize>0.225</fontSize>        <!-- 108px -->
+			<lineSpacing>0.86</lineSpacing>
+			<color>${ink}</color>
+			<alignment>left</alignment>
+			<verticalAlignment>top</verticalAlignment>
+			<zIndex>10</zIndex>
+		</text>
+		<text name="note" extra="true">
+			<pos>0.03056 0.53</pos>           <!-- 22, 254 -->
+			<size>0.64 0.07083</size>
+			<text>${consoleNote}</text>
+			<fontPath>${regular}</fontPath>
+			<fontSize>0.05</fontSize>         <!-- 24px -->
+			<color>${ink}</color>
+			<alignment>left</alignment>
+			<verticalAlignment>center</verticalAlignment>
+			<zIndex>10</zIndex>
+		</text>
+
+		<!-- Battery, across from the note. The launcher writes the text ("62%") and
+		     sizes the box to fit it, so it is placed by its right edge. -->
+		<batteryText name="battery">
+			<pos>0.96944 0.53</pos>           <!-- right edge 698 -->
+			<origin>1 0</origin>
+			<size>0.12 0.07083</size>
+			<fontPath>${mono}</fontPath>
+			<fontSize>0.0417</fontSize>       <!-- 20px -->
+			<color>${ink}</color>
+			<alignment>right</alignment>
+			<verticalAlignment>center</verticalAlignment>
+			<zIndex>12</zIndex>
+		</batteryText>
+
+		<!-- Sections -->
+		<image name="listRule" extra="true">
+			<pos>0.01111 0.61667</pos>        <!-- y 296 -->
+			<size>0.97778 0.00417</size>
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+		<textlist name="textlist">
+			<pos>0.01389 0.62083</pos>        <!-- 10, 298 -->
+			<size>0.97222 0.35833</size>      <!-- 700 x 172 -->
+			<lines>4</lines>                  <!-- 43px rows -->
+			<fontPath>${bold}</fontPath>
+			<fontSize>0.05</fontSize>
+			<selectorColor>${highlight}</selectorColor>
+			<selectedColor>${ink}</selectedColor>
+			<primaryColor>${ink}</primaryColor>
+			<zIndex>20</zIndex>
+			<itemTemplate>
+				<image name="highlight">
+					<pos>0 0</pos>
+					<size>1 1</size>
+					<path>${themePath}/art/white.png</path>
+					<color>${paper}</color>
+					<storyboard event="activate">
+						<animation property="color" to="${highlight}"/>
+					</storyboard>
+					<storyboard event="deactivate">
+						<animation property="color" to="${paper}"/>
+					</storyboard>
+				</image>
+				<text name="section">
+					<pos>0.01714 0</pos>
+					<size>0.6 1</size>
+					<text>{system:fullName}</text>
+					<fontPath>${bold}</fontPath>
+					<fontSize>0.05</fontSize>     <!-- 24px -->
+					<color>${ink}</color>
+					<alignment>left</alignment>
+					<verticalAlignment>center</verticalAlignment>
+				</text>
+				<text name="count">
+					<pos>0.62 0</pos>
+					<size>0.36286 1</size>
+					<text>tostring({system:total}) + ({system:theme} == "art" ? ({system:total} == 1 ? " work" : " works") : ({system:total} == 1 ? " game" : " games"))</text>
+					<fontPath>${mono}</fontPath>
+					<fontSize>0.0417</fontSize>
+					<color>${ink}</color>
+					<alignment>right</alignment>
+					<verticalAlignment>center</verticalAlignment>
+				</text>
+				<image name="rule">
+					<pos>0 0.9535</pos>
+					<size>1 0.0465</size>         <!-- 2px -->
+					<path>${themePath}/art/white.png</path>
+					<color>${ink}</color>
+				</image>
+			</itemTemplate>
+		</textlist>
+
+		<!-- Counts are in the rows, so the stock info bar is off screen -->
+		<text name="systemInfo">
+			<pos>0 2</pos>
+		</text>
+		<helpsystem name="help">
+			<pos>0 2</pos>
+		</helpsystem>
+	</view>
+</theme>

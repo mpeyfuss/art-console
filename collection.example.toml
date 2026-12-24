@@ -1,0 +1,14 @@
+# Copy to collection/collection.toml, next to your art files.
+# Files you don't list still show up, titled by filename.
+
+[defaults]
+# Applied to every work that doesn't set its own value.
+artist = "Unknown artist"
+
+[[artwork]]
+file = "untitled-01.png"
+title = "Untitled 01"
+artist = "Artist name"
+year = 2024
+medium = "PNG"
+notes = "Anything you want to remember about it."

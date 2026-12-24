@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Settings menus and the on-screen clock. -->
+<theme>
+	<formatVersion>7</formatVersion>
+	<view name="menu">
+		<menuBackground name="menubg">
+			<path>${themePath}/art/frame.png</path>
+			<cornerSize>16 16</cornerSize>
+			<color>FFFFFF</color>
+			<!-- Behind menus, and around a work when it is opened full screen -->
+			<fadePath>${themePath}/art/black.png</fadePath>
+		</menuBackground>
+		<menuText name="menutitle">
+			<fontPath>${bold}</fontPath>
+			<fontSize>0.0667</fontSize>       <!-- 32px -->
+			<color>${ink}</color>
+		</menuText>
+		<menuText name="menutext">
+			<fontPath>${regular}</fontPath>
+			<fontSize>0.05</fontSize>         <!-- 24px -->
+			<color>${ink}</color>
+			<separatorColor>${ink}</separatorColor>
+			<selectedColor>${ink}</selectedColor>
+			<selectorColor>${highlight}</selectorColor>
+		</menuText>
+		<menuTextSmall name="menutextsmall">
+			<fontPath>${mono}</fontPath>
+			<fontSize>0.0417</fontSize>       <!-- 20px -->
+			<color>${ink}</color>
+		</menuTextSmall>
+		<menuText name="menufooter">
+			<fontPath>${mono}</fontPath>
+			<fontSize>0.0333</fontSize>       <!-- 16px -->
+			<color>${ink}</color>
+		</menuText>
+		<menuGroup name="menugroup">
+			<fontPath>${bold}</fontPath>
+			<fontSize>0.0417</fontSize>
+			<color>${paper}</color>
+			<backgroundColor>${ink}</backgroundColor>
+			<separatorColor>${ink}</separatorColor>
+		</menuGroup>
+		<menuButton name="menubutton">
+			<!-- Tinted with the text color, or the highlight when selected -->
+			<path>${themePath}/art/outline.png</path>
+			<filledPath>${themePath}/art/frame.png</filledPath>
+			<cornerSize>16 16</cornerSize>
+		</menuButton>
+		<menuTextEdit name="menutextedit">
+			<inactive>${themePath}/art/frame.png</inactive>
+			<active>${themePath}/art/frame-selected.png</active>
+		</menuTextEdit>
+		<helpsystem name="help">
+			<pos>0.02 0.94</pos>
+			<textColor>${ink}</textColor>
+			<iconColor>${ink}</iconColor>
+			<fontPath>${mono}</fontPath>
+			<fontSize>0.0333</fontSize>
+		</helpsystem>
+	</view>
+
+	<view name="screen">
+		<text name="clock">
+			<visible>false</visible>
+		</text>
+		<controllerActivity name="controllerActivity">
+			<visible>false</visible>
+		</controllerActivity>
+		<batteryIndicator name="batteryIndicator">
+			<visible>false</visible>
+		</batteryIndicator>
+	</view>
+</theme>

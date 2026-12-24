@@ -1,0 +1,68 @@
+# Art Console
+
+A skin and an art collection for the [Anbernic RG SP](https://anbernic.com/products/rg-sp), running on [Batocera](https://batocera.org). The menu is Batocera's own EmulationStation. Nothing here replaces it.
+
+| Folder | What it is |
+|---|---|
+| `theme/` | The skin, drawn as a spec sheet at 720×480 |
+| `systems/` | The Art and Games rows in the menu |
+| `tools/` | Turns a folder of art into something the menu can show |
+| `device/` | Copy to the device, fix its sleep, and report what's on it |
+| `preview/` | Render the skin on your computer |
+
+`spec.md` has the decisions and what is still unproven.
+
+## Add art
+
+Needs [uv](https://docs.astral.sh/uv/), plus ffmpeg for GIFs and videos.
+
+1. Put images, GIFs and videos in `collection/`. It is ignored by git.
+2. Optional: copy `collection.example.toml` to `collection/collection.toml` to set titles, artists, years and order.
+3. Build it:
+
+```bash
+uv run tools/build_collection.py
+```
+
+Batocera's viewer closes when a video ends, so anything shorter than two minutes is repeated to at least that length. Change it with `--min-seconds`.
+
+## Preview the skin
+
+Needs Docker. The first run compiles EmulationStation and takes a few minutes.
+
+```bash
+preview/preview.sh
+```
+
+Screenshots land in `build/preview/`. To look at something specific, pass the keys to press: `preview/preview.sh Return Down Down shot:third`. Return confirms, Escape goes back, F1 is Start.
+
+## Set up the device
+
+1. Download the **RG-SP** image from [batocera.org/download](https://batocera.org/download). Images for other models, including the RG34XX SP, are different.
+2. Flash it to a spare microSD card. Keep the stock card as it is.
+3. Boot, join Wi-Fi in the menu's network settings.
+4. Leave the lid open until step 5 is done. Waking with Wi-Fi connected can freeze the device, and step 5 installs the fix (`device/sleep/`).
+5. Copy everything over. The default password is `linux`.
+
+```bash
+device/deploy.sh
+```
+
+6. On the device, open the menu with Start and choose `art-console` as the theme set, under the user interface settings.
+7. Batocera adds "All games" and "Favorites" rows by default. Turn them off under the game collection settings, and use `Systems displayed` on the same page to hide the systems you don't want.
+
+If `AC1.local` doesn't resolve, set the address: `export ART_CONSOLE_HOST=root@192.168.1.50`.
+
+To see what the device really has (Python, Bluetooth, sleep states, buttons):
+
+```bash
+device/probe.sh
+```
+
+## Change the skin
+
+Text and colors are at the top of `theme/theme.xml`. The home screen is `theme/views/home.xml` and the list screen is `theme/views/collection.xml`. The [theme reference](https://github.com/batocera-linux/batocera-emulationstation/blob/master/THEMES.md) covers every element, and [bindings](https://github.com/batocera-linux/batocera-emulationstation/blob/master/THEMES_BINDINGS.md) covers the `{game:name}` values.
+
+Then `device/deploy.sh theme` copies only the skin.
+
+The fonts are [Geist](https://github.com/vercel/geist-font), under the SIL Open Font License, converted from the files on marcopeyfuss.com. `Geist-Display` is the semibold with tighter spacing built in, because EmulationStation can't adjust letter spacing. They only cover Latin characters; others fall back to EmulationStation's own fonts.

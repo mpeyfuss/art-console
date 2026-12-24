@@ -1,0 +1,7 @@
+# Your art and anything generated from it
+/collection/*
+!/collection/collection.toml
+/build/
+.DS_Store
+__pycache__/
+.ruff_cache/

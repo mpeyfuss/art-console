@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Art Console: a one-page spec sheet. Black on white, one line weight, one highlight.
+  Drawn for 720x480. Positions are fractions of the screen; px values are in comments.
+
+  See changes with preview/preview.sh, or on the device with device/deploy.sh theme.
+-->
+<theme defaultView="detailed">
+	<formatVersion>7</formatVersion>
+
+	<variables>
+		<paper>FFFFFF</paper>
+		<ink>000000</ink>
+		<highlight>FFE500</highlight>
+
+		<display>${themePath}/fonts/Geist-Display.ttf</display>
+		<bold>${themePath}/fonts/Geist-SemiBold.ttf</bold>
+		<regular>${themePath}/fonts/Geist-Regular.ttf</regular>
+		<mono>${themePath}/fonts/GeistMono-Regular.ttf</mono>
+
+		<consoleName>Art Console</consoleName>
+		<consoleNote>A handheld for looking at art.</consoleNote>
+	</variables>
+
+	<include>./views/home.xml</include>
+	<include>./views/collection.xml</include>
+	<include>./views/menu.xml</include>
+</theme>

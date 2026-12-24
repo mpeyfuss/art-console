@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Collection: the list on the left, the figure on the right, its data below.
+  theme.xml makes "detailed" the default, so every system uses this layout,
+  with or without images. It plays videos too. Don't switch to the "video"
+  view: the {game:...} values stayed blank there.
+-->
+<theme>
+	<formatVersion>7</formatVersion>
+	<view name="detailed" defaultTransition="instant">
+
+		<image name="background">
+			<path>${themePath}/art/white.png</path>
+			<color>${paper}</color>
+		</image>
+		<ninepatch name="sheet" extra="true">
+			<pos>0.01111 0.01667</pos>        <!-- 8, 8 -->
+			<size>0.97778 0.96667</size>      <!-- 704 x 464 -->
+			<path>${themePath}/art/frame.png</path>
+			<cornerSize>16 16</cornerSize>
+			<zIndex>1</zIndex>
+		</ninepatch>
+
+		<!-- Rules -->
+		<image name="columnRule" extra="true">
+			<pos>0.36667 0.01667</pos>        <!-- x 264 -->
+			<size>0.00278 0.86667</size>      <!-- 2 x 416 -->
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+		<image name="headerRule" extra="true">
+			<pos>0.01111 0.12917</pos>        <!-- y 62 -->
+			<size>0.35556 0.00417</size>
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+		<image name="captionRule" extra="true">
+			<pos>0.36667 0.80833</pos>        <!-- y 388 -->
+			<size>0.62222 0.00417</size>
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+		<image name="dataRule" extra="true">
+			<pos>0.01111 0.87917</pos>        <!-- y 422 -->
+			<size>0.97778 0.00417</size>
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+
+		<!-- Section name -->
+		<image name="logo">
+			<visible>false</visible>
+		</image>
+		<text name="logoText">
+			<pos>0.02778 0.02083</pos>
+			<size>0.22 0.10833</size>         <!-- 52px tall -->
+			<text>{system:fullName}</text>
+			<fontPath>${display}</fontPath>
+			<fontSize>0.075</fontSize>        <!-- 36px -->
+			<color>${ink}</color>
+			<alignment>left</alignment>
+			<verticalAlignment>center</verticalAlignment>
+			<zIndex>12</zIndex>
+		</text>
+
+		<!-- List -->
+		<textlist name="gamelist">
+			<pos>0.01389 0.13333</pos>        <!-- 10, 64 -->
+			<size>0.35278 0.74583</size>      <!-- 254 x 358 -->
+			<lines>10</lines>
+			<fontPath>${bold}</fontPath>
+			<fontSize>0.0417</fontSize>       <!-- 20px -->
+			<alignment>left</alignment>
+			<horizontalMargin>0.01389</horizontalMargin>
+			<primaryColor>${ink}</primaryColor>
+			<secondaryColor>${ink}</secondaryColor>
+			<selectedColor>${ink}</selectedColor>
+			<selectorColor>${highlight}</selectorColor>
+			<zIndex>20</zIndex>
+		</textlist>
+
+		<!-- Figure frame ticks -->
+		<image name="tickTop" extra="true">
+			<pos>0.67778 0.01667</pos>
+			<size>0.00278 0.025</size>        <!-- 2 x 12 -->
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+		<image name="tickBottom" extra="true">
+			<pos>0.67778 0.78333</pos>
+			<size>0.00278 0.025</size>
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+		<image name="tickLeft" extra="true">
+			<pos>0.36667 0.41042</pos>
+			<size>0.01667 0.00417</size>      <!-- 12 x 2 -->
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+		<image name="tickRight" extra="true">
+			<pos>0.97222 0.41042</pos>
+			<size>0.01667 0.00417</size>
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+
+		<!-- Caption -->
+		<text name="caption" extra="true">
+			<pos>0.38611 0.8125</pos>
+			<size>0.59 0.06667</size>         <!-- 32px tall -->
+			<text>{game:name}</text>
+			<fontPath>${mono}</fontPath>
+			<fontSize>0.0375</fontSize>       <!-- 18px -->
+			<color>${ink}</color>
+			<alignment>left</alignment>
+			<verticalAlignment>center</verticalAlignment>
+			<zIndex>12</zIndex>
+		</text>
+		<!-- The work: 418 x 350 at most -->
+		<image name="md_image">
+			<pos>0.67917 0.4125</pos>
+			<origin>0.5 0.5</origin>
+			<maxSize>0.58056 0.72917</maxSize>
+			<linearSmooth>true</linearSmooth>
+			<zIndex>30</zIndex>
+		</image>
+		<video name="md_video">
+			<pos>0.67917 0.4125</pos>
+			<origin>0.5 0.5</origin>
+			<maxSize>0.58056 0.72917</maxSize>
+			<delay>0.6</delay>
+			<effect>none</effect>
+			<audio>false</audio>
+			<showSnapshotDelay>true</showSnapshotDelay>
+			<showSnapshotNoVideo>false</showSnapshotNoVideo>
+			<snapshotSource>image</snapshotSource>
+			<linearSmooth>true</linearSmooth>
+			<zIndex>31</zIndex>
+		</video>
+
+		<!-- Data: Artist / Year / Medium. "developer" and "genre" are the
+		     launcher's names for the fields; build_collection.py fills them. -->
+		<image name="dataRule1" extra="true">
+			<pos>0.55 0.88333</pos>           <!-- x 396 -->
+			<size>0.00278 0.1</size>
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+		<image name="dataRule2" extra="true">
+			<pos>0.68889 0.88333</pos>        <!-- x 496 -->
+			<size>0.00278 0.1</size>
+			<path>${themePath}/art/white.png</path>
+			<color>${ink}</color>
+			<zIndex>12</zIndex>
+		</image>
+		<text name="artist" extra="true">
+			<pos>0.02778 0.88333</pos>
+			<size>0.51 0.1</size>
+			<text>{game:developer}</text>
+			<emptyTextDefaults>false</emptyTextDefaults> <!-- blank, not "Unknown" -->
+			<fontPath>${mono}</fontPath>
+			<fontSize>0.0375</fontSize>
+			<color>${ink}</color>
+			<alignment>left</alignment>
+			<verticalAlignment>center</verticalAlignment>
+			<zIndex>12</zIndex>
+		</text>
+		<text name="year" extra="true">
+			<pos>0.56667 0.88333</pos>
+			<size>0.115 0.1</size>
+			<text>{game:releaseyear}</text>
+			<emptyTextDefaults>false</emptyTextDefaults> <!-- blank, not "Unknown" -->
+			<fontPath>${mono}</fontPath>
+			<fontSize>0.0375</fontSize>
+			<color>${ink}</color>
+			<alignment>left</alignment>
+			<verticalAlignment>center</verticalAlignment>
+			<zIndex>12</zIndex>
+		</text>
+		<text name="medium" extra="true">
+			<pos>0.70556 0.88333</pos>
+			<size>0.27 0.1</size>
+			<text>{game:genre}</text>
+			<emptyTextDefaults>false</emptyTextDefaults> <!-- blank, not "Unknown" -->
+			<fontPath>${mono}</fontPath>
+			<fontSize>0.0375</fontSize>
+			<color>${ink}</color>
+			<alignment>left</alignment>
+			<verticalAlignment>center</verticalAlignment>
+			<zIndex>12</zIndex>
+		</text>
+
+		<!-- Stock metadata we don't show -->
+		<text name="md_lbl_rating, md_lbl_releasedate, md_lbl_developer, md_lbl_publisher, md_lbl_genre, md_lbl_players, md_lbl_lastplayed, md_lbl_playcount, md_lbl_gametime, md_developer, md_publisher, md_genre, md_players, md_playcount, md_gametime, md_description, md_name">
+			<visible>false</visible>
+			<pos>0 2</pos>
+		</text>
+		<datetime name="md_releasedate, md_lastplayed">
+			<visible>false</visible>
+			<pos>0 2</pos>
+		</datetime>
+		<rating name="md_rating">
+			<visible>false</visible>
+			<pos>0 2</pos>
+		</rating>
+		<image name="md_marquee">
+			<visible>false</visible>
+			<pos>0 2</pos>
+		</image>
+		<helpsystem name="help">
+			<pos>0 2</pos>
+		</helpsystem>
+	</view>
+</theme>
