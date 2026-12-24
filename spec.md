@@ -51,6 +51,7 @@ TIC-80, PICO-8, pygame and Ports are grouped under one Games row. TIC-80's 240×
 
 ## Still unproven
 
+- **not xcopy on the device.** Played only on a computer so far. Check the buttons, the speed of the animations, and loading between rounds.
 - **Video on the device.** Playback speed and seamless repeats are untested on real hardware.
 - **Text size.** Chosen from the pixel density, not from looking at the screen.
 

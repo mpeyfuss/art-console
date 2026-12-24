@@ -7,6 +7,7 @@ A skin and an art collection for the [Anbernic RG SP](https://anbernic.com/produ
 | `theme/` | The skin, drawn as a spec sheet at 720×480 |
 | `systems/` | The Art and Games rows in the menu |
 | `tools/` | Turns a folder of art into something the menu can show |
+| `games/` | Games made for this device |
 | `device/` | Copy to the device, fix its sleep, and report what's on it |
 | `preview/` | Render the skin on your computer |
 
@@ -25,6 +26,27 @@ uv run tools/build_collection.py
 ```
 
 Batocera's viewer closes when a video ends, so anything shorter than two minutes is repeated to at least that length. Change it with `--min-seconds`.
+
+Videos with sound play it when you open them full screen, and stay silent in the list. This needs **Enable Video Preview Audio** on, under **Start > Sound Settings**.
+
+## not xcopy
+
+A ten-round game: is this picture by [XCOPY](https://xcopy.art), or a remix by someone else? Each one starts close up and pulls back twice. A right answer is worth 3 points, then 2, then 1. The artist and title come up after every answer.
+
+```bash
+uv run tools/build_not_xcopy.py   # downloads the art, about 580 MB, once
+device/deploy.sh games
+```
+
+It appears under Games, as the only pygame entry: `systems/` points pygame at `/userdata/roms/art-games`, so Batocera's samples aren't listed. If it doesn't, turn on `pygame` in `Systems displayed`.
+
+To play on a computer, with the arrow keys, A and X:
+
+```bash
+uv run --python 3.13 --with pygame==2.6.1 python "build/not-xcopy/not xcopy.pygame"
+```
+
+The works, credits and difficulty (1 to 3) are in `games/not-xcopy/works.json`. All of them come from XCOPY's own site: his from [Works](https://xcopy.art/works), the remixes from [Creative Commons](https://xcopy.art/creative-commons). Remix titles are taken from their filenames there, so some may not be the artist's exact title.
 
 ## Preview the skin
 
@@ -69,4 +91,4 @@ The fonts are [Host Grotesk](https://github.com/Element-Type/HostGrotesk) and [G
 
 ## License
 
-[MIT](LICENSE), except the fonts in `theme/fonts/`, which are under the SIL Open Font License. The artworks named in `collection/collection.toml` belong to their artists and aren't included.
+[MIT](LICENSE), except the fonts in `theme/fonts/`, which are under the SIL Open Font License. The artworks named in `collection/collection.toml` belong to their artists and aren't included. Neither is the art in not xcopy: XCOPY's own works are CC0, but the remixes may not be.

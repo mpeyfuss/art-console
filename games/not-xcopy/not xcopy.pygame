@@ -1,0 +1,617 @@
+"""not xcopy: ten pictures, some by XCOPY, some remixes by other artists.
+
+Each picture starts as a close-up and pulls back twice. A right answer is worth
+3 points at the closest view, then 2, then 1. The full view has no time limit.
+
+Batocera runs this file with pygame and turns the buttons into key presses
+(/usr/share/evmapy/pygame.keys), so the same keys work on a computer. Art, fonts
+and credits are in the not-xcopy folder beside this file; tools/build_not_xcopy.py
+makes it.
+"""
+
+import json
+import math
+import os
+import random
+import threading
+from array import array
+from pathlib import Path
+
+import pygame
+
+DATA = Path(__file__).resolve().parent / "not-xcopy"
+SAVES = Path("/userdata/saves/pygame")
+SAVE = (SAVES if Path("/userdata/saves").is_dir() else DATA.parent) / "not-xcopy.save.json"
+
+SIZE = (720, 480)
+PAPER, INK, HIGHLIGHT = (255, 255, 255), (0, 0, 0), (255, 229, 0)
+SHEET = pygame.Rect(8, 8, 704, 464)
+STAGE = pygame.Rect(10, 10, 700, 400)  # where the picture goes
+BAR = pygame.Rect(10, 412, 700, 58)
+# Two column lines run through every screen, so the bar lines up with what's above it.
+LEFT, RIGHT = 264, 454
+CELLS = [pygame.Rect(10, 412, 254, 58), pygame.Rect(266, 412, 188, 58), pygame.Rect(456, 412, 254, 58)]
+
+ROUNDS = 10
+LEVELS = [1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+VIEWS = [(0.45, 4.0, 3), (0.75, 4.0, 2), (1.0, None, 1)]  # crop, seconds, points
+
+YES_KEYS = {pygame.K_y, pygame.K_LEFT, pygame.K_l, pygame.K_m}  # Y, left, L1, L2
+NO_KEYS = {pygame.K_a, pygame.K_RIGHT, pygame.K_r, pygame.K_s}  # A, right, R1, R2
+GO_KEYS = {pygame.K_a, pygame.K_RETURN}
+PAUSE_KEYS = {pygame.K_b, pygame.K_RETURN, pygame.K_ESCAPE}
+
+RANKS = [
+    (10, "XCOPY, is that you?", "Nobody else gets ten."),
+    (8, "Certified eye", "Hard to fool."),
+    (6, "Right-click connoisseur", "You know the hand."),
+    (4, "Coin flip", "A coin does this well."),
+    (0, "Save As guy", "Every one of them got you."),
+]
+
+
+def rank_for(right):
+    return next(r for r in RANKS if right >= r[0])
+
+
+# ---------------------------------------------------------------- choosing
+
+
+def family(work):
+    """Works that would give each other away: a remix and what it's a remix of."""
+    return work.get("after_id") or work.get("after") or work["id"]
+
+
+def pick_round(works, seen, rng=random):
+    """Ten works, easy to hard, four to six by XCOPY, longest unseen first."""
+    yes = rng.choice([4, 5, 5, 6])
+    while True:
+        answers = [True] * yes + [False] * (ROUNDS - yes)
+        rng.shuffle(answers)
+        if all(len(set(answers[i : i + 4])) > 1 for i in range(ROUNDS - 3)):
+            break
+    chosen, families = [], set()
+    for answer, level in zip(answers, LEVELS):
+        pool = [w for w in works if w["xcopy"] == answer and w.get("level") and family(w) not in families]
+        nearest = min(abs(w["level"] - level) for w in pool)
+        pool = [w for w in pool if abs(w["level"] - level) == nearest]
+        oldest = min(seen.get(w["id"], 0) for w in pool)
+        work = rng.choice([w for w in pool if seen.get(w["id"], 0) == oldest])
+        chosen.append(work)
+        families.add(family(work))
+    return chosen
+
+
+# ---------------------------------------------------------------- pictures
+
+
+class Picture:
+    """One work: its frames, their timing, and views scaled as they're needed."""
+
+    def __init__(self, work):
+        self.work = work
+        sheet = pygame.image.load(str(DATA / "art" / (work["id"] + ".jpg")))
+        w, h = work["size"]
+        self.frames = [sheet.subsurface((0, i * h, w, h)) for i in range(len(work["ms"]))]
+        self.size = (w, h)
+        self.total = sum(work["ms"])
+        self.cache = {}
+
+    def frame_at(self, ms):
+        ms %= self.total
+        for i, d in enumerate(self.work["ms"]):
+            if ms < d:
+                return i
+            ms -= d
+        return 0
+
+    def crop(self, zoom, box):
+        """The part of the picture to show in box, around its focus point."""
+        w, h = self.size
+        if zoom >= 1:
+            return pygame.Rect(0, 0, w, h)
+        ratio = box.w / box.h
+        cw = zoom * math.sqrt(w * h * ratio)
+        cw = min(cw, w * 0.95, h * 0.95 * ratio)
+        ch = cw / ratio
+        fx, fy = self.work["focus"]
+        x = min(max(fx * w - cw / 2, 0), w - cw)
+        y = min(max(fy * h - ch / 2, 0), h - ch)
+        return pygame.Rect(round(x), round(y), int(cw), int(ch))
+
+    def draw(self, target, box, ms, zoom=1.0):
+        key = (zoom, box.size)
+        if key not in self.cache:  # only ever keep the view on screen
+            self.cache = {key: {}}
+        views = self.cache[key]
+        i = self.frame_at(ms)
+        if i not in views:
+            src = self.crop(zoom, box)
+            k = min(box.w / src.w, box.h / src.h)
+            size = (max(1, round(src.w * k)), max(1, round(src.h * k)))
+            views[i] = pygame.transform.smoothscale(self.frames[i].subsurface(src), size).convert()
+        view = views[i]
+        pygame.draw.rect(target, INK, box)
+        target.blit(view, view.get_rect(center=box.center))
+
+
+class Loader:
+    """Loads pictures on a thread so the next round starts without a wait."""
+
+    def __init__(self):
+        self.ready, self.threads = {}, {}
+
+    def ask(self, work):
+        if work and work["id"] not in self.threads:
+            t = threading.Thread(target=self._load, args=(work,), daemon=True)
+            self.threads[work["id"]] = t
+            t.start()
+
+    def _load(self, work):
+        self.ready[work["id"]] = Picture(work)
+
+    def get(self, work):
+        self.ask(work)
+        self.threads[work["id"]].join()
+        return self.ready[work["id"]]
+
+    def keep(self, works):
+        ids = {w["id"] for w in works if w}
+        for i in [i for i in self.threads if i not in ids]:
+            self.threads.pop(i).join()
+            self.ready.pop(i, None)
+
+
+# ---------------------------------------------------------------- sound
+
+
+class Sounds:
+    """A few short tones, made here so there are no sound files."""
+
+    def __init__(self):
+        self.on = False
+        try:
+            pygame.mixer.init(22050, -16, 1, 512, allowedchanges=0)
+        except pygame.error:
+            return
+        self.on = True
+        self.step = self.tone([(520, 0.05)])
+        self.right = self.tone([(660, 0.07), (990, 0.14)])
+        self.wrong = self.tone([(150, 0.09), (110, 0.2)])
+        self.end = self.tone([(440, 0.09), (554, 0.09), (660, 0.09), (880, 0.25)])
+
+    @staticmethod
+    def tone(notes):
+        out = array("h")
+        for hz, seconds in notes:
+            n = int(22050 * seconds)
+            for i in range(n):
+                wave = 1 if (i * hz / 22050) % 1 < 0.5 else -1
+                out.append(int(wave * 3200 * (1 - i / n)))
+        return pygame.mixer.Sound(buffer=out)
+
+    def play(self, name):
+        if self.on:
+            getattr(self, name).play()
+
+
+# ---------------------------------------------------------------- text
+
+
+class Type:
+    FILES = {
+        "display": "HostGrotesk-Display.ttf",
+        "bold": "HostGrotesk-SemiBold.ttf",
+        "regular": "HostGrotesk-Regular.ttf",
+        "mono": "GeistMono-Regular.ttf",
+    }
+
+    def __init__(self):
+        self.fonts, self.cache = {}, {}
+
+    def font(self, face, px):
+        if (face, px) not in self.fonts:
+            self.fonts[face, px] = pygame.font.Font(str(DATA / "fonts" / self.FILES[face]), px)
+        return self.fonts[face, px]
+
+    def render(self, text, face, px, color=INK):
+        key = (text, face, px, color)
+        if key not in self.cache:
+            if len(self.cache) > 300:
+                self.cache.clear()
+            font = self.font(face, px)
+            self.cache[key] = font.render(text, True, color)
+        return self.cache[key]
+
+    def fit(self, text, face, px, width):
+        font = self.font(face, px)
+        if font.size(text)[0] <= width:
+            return text
+        while text and font.size(text + "...")[0] > width:
+            text = text[:-1]
+        return text.rstrip() + "..."
+
+    def wrap(self, text, face, px, width, lines):
+        font, out, line = self.font(face, px), [], ""
+        for word in text.split():
+            trial = (line + " " + word).strip()
+            if line and font.size(trial)[0] > width:
+                out.append(line)
+                line = word
+            else:
+                line = trial
+        out.append(line)
+        if len(out) > lines:
+            out = out[: lines - 1] + [" ".join(out[lines - 1 :])]
+        return [self.fit(l, face, px, width) for l in out]
+
+
+# ---------------------------------------------------------------- game
+
+
+class Game:
+    def __init__(self, screen, rng=random):
+        self.screen, self.rng = screen, rng
+        self.type, self.sounds, self.loader = Type(), Sounds(), Loader()
+        self.works = json.loads((DATA / "works.json").read_text(encoding="utf-8"))
+        self.by_id = {w["id"]: w for w in self.works}
+        self.save = {"games": 0, "best": 0, "best_points": 0, "motion": True, "seen": {}}
+        try:
+            self.save.update(json.loads(SAVE.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+        self.running, self.paused = True, False
+        self.go("title")
+
+    def store(self):
+        try:
+            SAVE.parent.mkdir(parents=True, exist_ok=True)
+            part = SAVE.with_suffix(".part")
+            part.write_text(json.dumps(self.save), encoding="utf-8")
+            os.replace(part, SAVE)
+        except OSError:
+            pass  # playing matters more than the high score
+
+    def go(self, scene):
+        self.scene, self.t = scene, 0.0
+
+    # -- flow
+
+    def start(self):
+        self.queue = pick_round(self.works, self.save["seen"], self.rng)
+        self.results = []  # (work, right, points)
+        self.next_round()
+
+    def next_round(self):
+        n = len(self.results)
+        if n == ROUNDS:
+            return self.finish()
+        work = self.queue[n]
+        upcoming = self.queue[n + 1] if n + 1 < ROUNDS else None
+        source = self.by_id.get(work.get("after_id"))
+        self.loader.keep([work, upcoming, source])
+        self.picture = self.loader.get(work)
+        self.loader.ask(upcoming)
+        self.loader.ask(source)
+        self.source, self.show_source = source, False
+        self.view, self.view_t = 0, 0.0
+        self.go("round")
+
+    def answer(self, says_xcopy):
+        work = self.picture.work
+        right = says_xcopy == work["xcopy"]
+        points = VIEWS[self.view][2] if right else 0
+        self.results.append((work, right, points))
+        self.save["seen"][work["id"]] = self.save["games"] + 1
+        self.said = says_xcopy
+        self.sounds.play("right" if right else "wrong")
+        self.go("reveal")
+
+    def finish(self):
+        self.right = sum(r[1] for r in self.results)
+        self.points = sum(r[2] for r in self.results)
+        old = (self.save["best"], self.save["best_points"])
+        self.new_best = (self.right, self.points) > old
+        if self.new_best:
+            self.save["best"], self.save["best_points"] = self.right, self.points
+        self.save["games"] += 1
+        self.store()
+        self.loader.keep([])
+        self.thumbs = [self.thumb(w) for w, _, _ in self.results]
+        self.cursor = 0
+        self.sounds.play("end")
+        self.go("end")
+
+    def thumb(self, work):
+        img = pygame.image.load(str(DATA / "thumbs" / (work["id"] + ".jpg")))
+        return pygame.transform.smoothscale(img, (82, 82)).convert()
+
+    # -- input
+
+    def press(self, key):
+        if self.paused:
+            if key in GO_KEYS:
+                self.paused = False
+            elif key == pygame.K_b:
+                self.paused = False
+                self.loader.keep([])
+                self.go("title")
+            return
+        # Ignore a button still bouncing from the last screen.
+        if self.t < 0.3 and self.scene != "title":
+            return
+        getattr(self, "press_" + self.scene)(key)
+
+    def press_title(self, key):
+        if key in GO_KEYS:
+            self.start()
+        elif key == pygame.K_x:
+            self.save["motion"] = not self.save["motion"]
+            self.store()
+        elif key in (pygame.K_b, pygame.K_ESCAPE):
+            self.running = False
+
+    def press_round(self, key):
+        if key in YES_KEYS:
+            self.answer(True)
+        elif key in NO_KEYS:
+            self.answer(False)
+        elif key in PAUSE_KEYS:
+            self.paused = True
+
+    def press_reveal(self, key):
+        if key == pygame.K_a or key == pygame.K_RIGHT:
+            self.next_round()
+        elif key == pygame.K_x and self.source:
+            self.show_source = not self.show_source
+        elif key in PAUSE_KEYS:
+            self.paused = True
+
+    def press_end(self, key):
+        moves = {pygame.K_LEFT: -1, pygame.K_RIGHT: 1, pygame.K_UP: -5, pygame.K_DOWN: 5}
+        if key in moves:
+            to = self.cursor + moves[key]
+            if 0 <= to < ROUNDS:
+                self.cursor = to
+        elif key in GO_KEYS:
+            self.start()
+        elif key in (pygame.K_b, pygame.K_ESCAPE):
+            self.go("title")
+
+    # -- time
+
+    def update(self, dt):
+        if self.paused:
+            return
+        self.t += dt
+        if self.scene == "round":
+            self.view_t += dt
+            hold = VIEWS[self.view][1]
+            if hold and self.view_t >= hold:
+                self.view += 1
+                self.view_t = 0.0
+                self.sounds.play("step")
+
+    # -- drawing
+
+    def text(self, text, face, px, pos, color=INK, anchor="topleft"):
+        img = self.type.render(text, face, px, color)
+        rect = img.get_rect(**{anchor: pos})
+        self.screen.blit(img, rect)
+        return rect
+
+    def rule(self, a, b):
+        pygame.draw.rect(self.screen, INK, pygame.Rect(a, (max(b[0] - a[0], 2), max(b[1] - a[1], 2))))
+
+    def button(self, letter, center, color=INK):
+        pygame.draw.circle(self.screen, color, center, 14, 2)
+        self.text(letter, "bold", 17, (center[0] + 1, center[1]), color, "center")
+
+    def bar(self, left=None, right=None, lit=None):
+        """The strip along the bottom: a button at each end, a cell between."""
+        self.rule((8, 410), (712, 412))
+        self.rule((LEFT, 410), (LEFT + 2, 472))
+        self.rule((RIGHT, 410), (RIGHT + 2, 472))
+        if lit is not None:
+            pygame.draw.rect(self.screen, HIGHLIGHT, CELLS[lit])
+        y = BAR.centery
+        if left:
+            self.button(left[0], (36, y))
+            self.text(left[1], "bold", 24, (60, y), anchor="midleft")
+        if right:
+            self.button(right[0], (684, y))
+            self.text(right[1], "bold", 24, (660, y), anchor="midright")
+
+    def draw(self):
+        self.screen.fill(PAPER)
+        pygame.draw.rect(self.screen, INK, SHEET, 2)
+        if self.paused:
+            self.draw_paused()
+        else:
+            getattr(self, "draw_" + self.scene)()
+
+    @property
+    def art_ms(self):
+        return self.t * 1000 if self.save["motion"] else 0
+
+    def draw_title(self):
+        # "not" comes and goes, because that's the question.
+        if not self.save["motion"] or self.t % 3.2 < 2.2:
+            self.text("not", "display", 128, (22, 0))
+        self.text("xcopy", "display", 128, (22, 92))
+        y = 262
+        self.rule((8, y), (712, y + 2))
+        for n, line in enumerate(
+            [
+                "Ten pictures. Some are by XCOPY, some are other artists' remixes.",
+                "Each starts close up, then pulls back. Call it early for more points.",
+                "Contains flashing images. Press X to hold them still.",
+            ]
+        ):
+            top = y + 2 + n * 49
+            if n == 1:
+                pygame.draw.rect(self.screen, HIGHLIGHT, (10, top, 700, 47))
+            self.text(line, "regular", 21, (22, top + 24), anchor="midleft")
+            if n < 2:
+                self.rule((8, top + 47), (712, top + 49))
+        self.bar(("X", "Flashing: " + ("on" if self.save["motion"] else "off")), ("A", "Start"))
+        best = f"Best {self.save['best']}/{ROUNDS}" if self.save["games"] else "First game"
+        self.text(best, "mono", 18, CELLS[1].center, anchor="center")
+
+    def draw_round(self):
+        zoom, hold, points = VIEWS[self.view]
+        self.picture.draw(self.screen, STAGE, self.art_ms, zoom)
+        self.bar(("Y", "xcopy"), ("A", "not xcopy"))
+        cell = CELLS[1]
+        if hold:  # time left at this many points
+            left = 1 - self.view_t / hold
+            pygame.draw.rect(self.screen, HIGHLIGHT, (cell.x, cell.y, round(cell.w * left), cell.h))
+        self.text(f"{len(self.results) + 1}/{ROUNDS}", "mono", 18, (cell.x + 14, cell.centery), anchor="midleft")
+        self.text(f"+{points}", "bold", 30, (cell.right - 14, cell.centery), anchor="midright")
+
+    def draw_reveal(self):
+        work, right, points = self.results[-1]
+        art = pygame.Rect(10, 10, 444, 400)
+        shown = work
+        if self.show_source:
+            shown = self.source
+            self.loader.get(shown).draw(self.screen, art, self.art_ms)
+        else:
+            self.picture.draw(self.screen, art, self.art_ms)
+        self.rule((RIGHT, 8), (RIGHT + 2, 412))
+        x, width = RIGHT + 14, 232
+
+        verdict = pygame.Rect(RIGHT + 2, 10, 254, 66)
+        pygame.draw.rect(self.screen, HIGHLIGHT if right else INK, verdict)
+        color = INK if right else PAPER
+        self.text("Right" if right else "Wrong", "display", 44, (x, verdict.centery), color, "midleft")
+        if right:
+            self.text(f"+{points}", "bold", 30, (698, verdict.centery), color, "midright")
+        self.rule((RIGHT, 76), (712, 78))
+
+        y = 90
+        kind = "xcopy" if shown["xcopy"] else "not xcopy"
+        if self.show_source:
+            kind = "The original"
+        self.text(kind, "mono", 18, (x, y))
+        y += 34
+        px = 30 if len(shown["title"]) < 26 else 25
+        while max(self.type.font("bold", px).size(word)[0] for word in shown["title"].split()) > width:
+            px -= 1  # one long word
+        for line in self.type.wrap(shown["title"], "bold", px, width, 4):
+            self.text(line, "bold", px, (x, y))
+            y += round(px * 1.15)
+        y += 8
+        self.text(self.type.fit(shown["artist"], "regular", 22, width), "regular", 22, (x, y))
+        y += 28
+        if shown.get("year"):
+            self.text(shown["year"], "regular", 22, (x, y))
+            y += 28
+
+        foot = shown.get("note") and ("", shown["note"])
+        if shown.get("after"):
+            foot = ("A remix of", shown["after"] + ", XCOPY")
+        if foot:
+            lines = self.type.wrap(foot[1], "regular", 20, width, 4)
+            top = 398 - 24 * len(lines) - (26 if foot[0] else 0)
+            if top > y:
+                self.rule((RIGHT, top - 12), (712, top - 10))
+                if foot[0]:
+                    self.text(foot[0], "mono", 18, (x, top))
+                    top += 26
+                for n, line in enumerate(lines):
+                    self.text(line, "regular", 20, (x, top + n * 24))
+
+        see = None
+        if self.source:
+            see = ("X", "See the remix" if self.show_source else "See the original")
+        self.bar(see, ("A", "Next" if len(self.results) < ROUNDS else "Score"))
+        won = sum(r[1] for r in self.results)
+        self.text(f"{won} of {len(self.results)} right", "mono", 18, CELLS[1].center, anchor="center")
+
+    def draw_end(self):
+        _, name, line = rank_for(self.right)
+        self.rule((LEFT, 8), (LEFT + 2, 412))
+        self.text(f"{self.right}/{ROUNDS}", "display", 104, (20, 2))
+        self.rule((8, 132), (266, 134))
+        pygame.draw.rect(self.screen, HIGHLIGHT, (10, 134, 254, 96))
+        lines = self.type.wrap(name, "bold", 28, 232, 2)
+        y = 134 + (96 - 33 * len(lines)) // 2
+        for part in lines:
+            self.text(part, "bold", 28, (22, y))
+            y += 33
+        self.rule((8, 230), (266, 232))
+        y = 246
+        for part in self.type.wrap(line, "regular", 21, 232, 2):
+            self.text(part, "regular", 21, (22, y))
+            y += 26
+        self.rule((8, 326), (266, 328))
+        self.text(f"{self.points} of {ROUNDS * VIEWS[0][2]} points", "mono", 18, (22, 337))
+        best = "New best" if self.new_best else f"Best {self.save['best']}/{ROUNDS}"
+        self.text(best, "mono", 18, (22, 371))
+
+        # Everything you saw, right or wrong, with its credit.
+        for i, (_, right, _) in enumerate(self.results):
+            box = pygame.Rect(275 + (i % 5) * 86, 22 + (i // 5) * 124, 82, 82)
+            self.screen.blit(self.thumbs[i], box)
+            if i == self.cursor:
+                pygame.draw.rect(self.screen, HIGHLIGHT, (box.x, box.bottom, 82, 28))
+                pygame.draw.rect(self.screen, INK, (box.x, box.y, 82, 110), 2)
+            self.mark(right, (box.centerx, box.bottom + 14))
+        self.rule((LEFT, 268), (712, 270))
+        work = self.results[self.cursor][0]
+        y = 280
+        for part in self.type.wrap(work["title"], "bold", 26, 416, 2):
+            self.text(part, "bold", 26, (280, y))
+            y += 30
+        credit = work["artist"] + (", " + work["year"] if work.get("year") else "")
+        self.text(self.type.fit(credit, "regular", 21, 416), "regular", 21, (280, y + 2))
+        if work.get("after"):
+            after = self.type.fit("A remix of " + work["after"], "regular", 21, 416)
+            self.text(after, "regular", 21, (280, 374))
+        self.bar(("B", "Done"), ("A", "Play again"))
+        self.text("Look back", "mono", 18, CELLS[1].center, anchor="center")
+
+    def mark(self, right, at):
+        x, y = at
+        if right:
+            pygame.draw.lines(self.screen, INK, False, [(x - 8, y), (x - 2, y + 6), (x + 9, y - 6)], 3)
+        else:
+            pygame.draw.line(self.screen, INK, (x - 6, y - 6), (x + 6, y + 6), 3)
+            pygame.draw.line(self.screen, INK, (x + 6, y - 6), (x - 6, y + 6), 3)
+
+    def draw_paused(self):
+        self.text("Paused", "display", 108, (22, 20))
+        self.bar(("B", "Quit game"), ("A", "Keep playing"))
+
+
+def main():
+    pygame.display.init()
+    pygame.font.init()
+    pygame.display.set_caption("not xcopy")
+    try:
+        screen = pygame.display.set_mode(SIZE, pygame.FULLSCREEN | pygame.SCALED)
+    except pygame.error:
+        screen = pygame.display.set_mode(SIZE)
+    pygame.mouse.set_visible(False)
+    clock = pygame.time.Clock()
+    game = Game(screen)
+    while game.running:
+        # After the lid opens, a long gap shouldn't use up the round's time.
+        dt = min(clock.tick(30) / 1000, 0.1)
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                game.running = False
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_F4 and event.mod & pygame.KMOD_ALT:
+                    game.running = False
+                else:
+                    game.press(event.key)
+        game.update(dt)
+        game.draw()
+        pygame.display.flip()
+    pygame.quit()
+
+
+if __name__ == "__main__":
+    main()

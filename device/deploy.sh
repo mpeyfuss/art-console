@@ -2,19 +2,23 @@
 # Copy the project to the device and restart its menu.
 #
 #   device/deploy.sh                 everything
-#   device/deploy.sh theme           just the skin (also: systems, sleep, art)
+#   device/deploy.sh theme           just the skin (also: systems, sleep, art, games)
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
 parts=("$@")
-[[ ${#parts[@]} -eq 0 ]] && parts=(theme systems sleep art)
+[[ ${#parts[@]} -eq 0 ]] && parts=(theme systems sleep art games)
 for part in "${parts[@]}"; do
 	case "$part" in
-	theme | systems | sleep | art) ;;
-	*) echo "Unknown part: $part (use theme, systems, sleep or art)" >&2; exit 2 ;;
+	theme | systems | sleep | art | games) ;;
+	*) echo "Unknown part: $part (use theme, systems, sleep, art or games)" >&2; exit 2 ;;
 	esac
 	if [[ $part == art && ! -f "$ROOT/build/art/gamelist.xml" ]]; then
 		echo "No art built yet. Run: uv run tools/build_collection.py" >&2
+		exit 1
+	fi
+	if [[ $part == games && ! -f "$ROOT/build/not-xcopy/not-xcopy/works.json" ]]; then
+		echo "not xcopy isn't built yet. Run: uv run tools/build_not_xcopy.py" >&2
 		exit 1
 	fi
 done
@@ -55,6 +59,17 @@ for part in "${parts[@]}"; do
 		}
 		remote mkdir -p /userdata/roms/art
 		sync --delete --exclude .DS_Store "$ROOT/build/art/" "$HOST:/userdata/roms/art/"
+		;;
+	games)
+		# The systems file points pygame at this folder, so send it too. The high score is in /userdata/saves.
+		remote mkdir -p /userdata/roms/art-games/not-xcopy /userdata/system/configs/emulationstation
+		sync "$ROOT/systems/es_systems_artconsole.cfg" "$HOST:/userdata/system/configs/emulationstation/"
+		sync --delete --exclude .DS_Store "$ROOT/build/not-xcopy/not-xcopy/" "$HOST:/userdata/roms/art-games/not-xcopy/"
+		# Clear out where earlier versions of this script put the game. This comes before the copy
+		# because on some cards the old and new names are the same file.
+		remote "rm -rf '/userdata/roms/pygame/not-xcopy' '/userdata/roms/pygame/Not XCOPY.pygame' '/userdata/roms/art-games/Not XCOPY.pygame'"
+		scp -q "${SSH_OPTS[@]}" "$ROOT/games/not-xcopy/not xcopy.pygame" "$HOST:/userdata/roms/art-games/"
+		remote python3 - <"$ROOT/device/list_game.py"
 		;;
 	esac
 done
