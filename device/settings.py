@@ -12,7 +12,7 @@ SYSTEMS = sys.argv[2] if len(sys.argv) > 2 else "/usr/share/emulationstation/es_
 FILE = os.path.join(USERDATA, "system/configs/emulationstation/es_settings.cfg")
 
 # The systems to list. Every other one Batocera knows is hidden, not deleted.
-SHOW = {"art", "games", "pygame"}
+SHOW = {"art", "games", "meet", "pygame"}
 
 SETTINGS = {
     "audio.bgmusic": False,  # Frontend music

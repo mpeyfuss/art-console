@@ -5,7 +5,7 @@ A skin and an art collection for the [Anbernic RG SP](https://anbernic.com/produ
 | Folder | What it is |
 |---|---|
 | `theme/` | The skin, drawn as a spec sheet at 720×480 |
-| `systems/` | The Art and Games rows in the menu |
+| `systems/` | The Art, Games and Meet rows in the menu |
 | `tools/` | Turns a folder of art into something the menu can show |
 | `games/` | Games made for this device |
 | `device/` | Copy to the device, fix its sleep, and report what's on it |
@@ -70,6 +70,36 @@ uv run --python 3.13 --with pygame==2.6.1 python "build/not-xcopy/not xcopy.pyga
 
 The works, credits and difficulty (1 to 3) are in `games/not-xcopy/works.json`. All of them come from XCOPY's own site: his from [Works](https://xcopy.art/works), the remixes from [Creative Commons](https://xcopy.art/creative-commons). Remix titles are taken from their filenames there, so some may not be the artist's exact title.
 
+## meet
+
+Shake hands with someone else's console over Bluetooth, and keep each other's pictures.
+
+1. In **Edit**, make a picture and pick a name. The first time you open **Shake hands**, it asks for these too.
+2. Open **Shake hands**. When another console that has it open is close, that person appears next to you. If there are several, left and right switch between them.
+3. Both of you hold **A**. You're friends once each console has heard the other.
+
+**Y** lists your friends. Consoles only broadcast while the meeting screen is open, and what they send is public: the name, the picture, and a made-up number that stays the same for each console. Nothing is signed, so a card can be copied.
+
+The pictures are 24×24 portraits after [CryptoPunks](https://cryptopunks.app), shaded with the dot patterns of terminal block characters. Each one is a single 32-bit code, so that's all a console has to send.
+
+It has its own row on the home screen, and there's nothing to build. `device/deploy.sh meet` copies it over.
+
+With only one console, a Mac can be the other person. Your terminal app needs permission to use Bluetooth:
+
+```bash
+uv run tools/meet_practice.py
+```
+
+To try it with no console at all, run these in two terminals. On a computer, copies of meet find each other without Bluetooth. The keys are the arrows, A, B, X and Y.
+
+```bash
+uv run --python 3.13 --with pygame==2.6.1 python "games/meet/shake hands.pygame"
+```
+
+```bash
+MEET_SAVE=build/meet-two.json uv run --python 3.13 --with pygame==2.6.1 python "games/meet/shake hands.pygame"
+```
+
 ## Preview the skin
 
 Needs Docker. The first run compiles EmulationStation and takes a few minutes.
@@ -92,7 +122,7 @@ Screenshots land in `build/preview/`. To look at something specific, pass the ke
 device/deploy.sh
 ```
 
-This also changes the menu's settings, so there's nothing to turn off by hand: it picks the skin, hides every system except Art and Games, removes the "All games" and "Favorites" rows, turns off the menu's music and clicks, turns on sound for videos, and stops A on the home screen from opening a list of manufacturers. The list is at the top of `device/settings.py`. It's applied again each time you copy everything, so change it there and not on the device. To apply only the settings, use `device/deploy.sh settings`.
+This also changes the menu's settings, so there's nothing to turn off by hand: it picks the skin, hides every system except Art, Games and Meet, removes the "All games" and "Favorites" rows, turns off the menu's music and clicks, turns on sound for videos, and stops A on the home screen from opening a list of manufacturers. The list is at the top of `device/settings.py`. It's applied again each time you copy everything, so change it there and not on the device. To apply only the settings, use `device/deploy.sh settings`.
 
 If `AC1.local` doesn't resolve, set the address: `export ART_CONSOLE_HOST=root@192.168.1.50`.
 

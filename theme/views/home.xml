@@ -92,6 +92,7 @@
 				<text name="count">
 					<pos>0.62 0</pos>
 					<size>0.36286 1</size>
+					<visible>{system:theme} != "meet"</visible>
 					<text>tostring({system:total}) + ({system:theme} == "art" ? ({system:total} == 1 ? " work" : " works") : ({system:total} == 1 ? " game" : " games"))</text>
 					<fontPath>${mono}</fontPath>
 					<fontSize>0.0417</fontSize>

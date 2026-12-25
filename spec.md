@@ -45,6 +45,24 @@ The spec sheet from marcopeyfuss.com: black on white, one line weight, Host Grot
 
 TIC-80, PICO-8, pygame and Ports are grouped under one Games row. TIC-80's 240×136 screen fits exactly 3× at 720×408. PICO-8 fits 3× at 384×384.
 
+## Meeting other consoles
+
+`games/meet/`, on its own row of the home screen. No pairing and no connection: each console repeats a 22-byte card over Bluetooth LE, and listens for others.
+
+| Card | Bytes |
+|---|---|
+| Marker and format | 3 |
+| This console's number | 4 |
+| Who it's shaking hands with | 4 |
+| Picture code | 4 |
+| Name, up to 10 characters | 7 |
+
+- **A handshake is two cards that name each other.** Both people have to hold A. Each console keeps answering for 5 seconds afterward, so the other one hears it too.
+- **One loose signal cutoff** decides who is close enough (`CLOSE` in `handshake.py`).
+- **It talks to the chip directly**, not through BlueZ, which listens in bursts and drops repeats. A default BlueZ broadcast reached a Mac only 11 times in 25 seconds; this one repeats about 10 times a second.
+- **The lid has to be open**, because the console's sleep stops everything.
+- **Picture codes are permanent.** Changing how a trait is drawn changes everyone's friends, so new drawings need a new version in `pfp.py`.
+
 ## Known problems
 
 - **Waking with Wi-Fi connected freezes the RG SP** on Batocera 44 ([report](https://github.com/batocera-linux/batocera.linux/issues/16679)). The scripts in `device/sleep/` turn Wi-Fi off before sleep and back on after, which fixed it on this unit. Try without them after a Batocera update.
@@ -52,6 +70,7 @@ TIC-80, PICO-8, pygame and Ports are grouped under one Games row. TIC-80's 240×
 ## Still unproven
 
 - **not xcopy on the device.** Played only on a computer so far. Check the buttons, the speed of the animations, and loading between rounds.
+- **meet between two consoles.** One console has shaken hands over Bluetooth, but no two have met. Check that the signal cutoff feels right, and that Bluetooth gamepads still reconnect after leaving meet.
 - **Video on the device.** Playback speed and seamless repeats are untested on real hardware.
 - **Text size.** Chosen from the pixel density, not from looking at the screen.
 
@@ -60,5 +79,4 @@ TIC-80, PICO-8, pygame and Ports are grouped under one Games row. TIC-80's 240×
 None of this is started, and the current design doesn't depend on it.
 
 - **Wallet sync:** a server that fetches a collection and produces the same folder `build_collection.py` does.
-- **Meeting other collectors:** Bluetooth handshakes. Needs two devices and Bluetooth that works with the lid closed.
 - **Signed updates and device identity:** only worth it if other people get one.

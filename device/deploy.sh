@@ -2,7 +2,7 @@
 # Copy the project to the device and restart its menu.
 #
 #   device/deploy.sh                 everything
-#   device/deploy.sh theme           just the skin (also: systems, sleep, art, games, settings)
+#   device/deploy.sh theme           just the skin (also: systems, sleep, art, games, meet, settings)
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 source "$ROOT/device/browser/install.sh"
@@ -10,11 +10,11 @@ source "$ROOT/device/browser/install.sh"
 has_live_art() { compgen -G "$ROOT/build/art-live/*.sh" >/dev/null; }
 
 parts=("$@")
-[[ ${#parts[@]} -eq 0 ]] && parts=(theme systems sleep art games settings)
+[[ ${#parts[@]} -eq 0 ]] && parts=(theme systems sleep art games meet settings)
 for part in "${parts[@]}"; do
 	case "$part" in
-	theme | systems | sleep | art | games | settings) ;;
-	*) echo "Unknown part: $part (use theme, systems, sleep, art, games or settings)" >&2; exit 2 ;;
+	theme | systems | sleep | art | games | meet | settings) ;;
+	*) echo "Unknown part: $part (use theme, systems, sleep, art, games, meet or settings)" >&2; exit 2 ;;
 	esac
 	if [[ $part == art && ! -f "$ROOT/build/art/gamelist.xml" ]]; then
 		echo "No art built yet. Run: uv run tools/build_collection.py" >&2
@@ -76,7 +76,7 @@ for part in "${parts[@]}"; do
 		fi
 		;;
 	games)
-		# The systems file points pygame at this folder, so send it too. The high score is in /userdata/saves.
+		# The systems file points pygame at this folder, so send it too. Saves are in /userdata/saves.
 		remote mkdir -p /userdata/roms/art-games/not-xcopy /userdata/system/configs/emulationstation
 		sync "$ROOT/systems/es_systems_artconsole.cfg" "$HOST:/userdata/system/configs/emulationstation/"
 		sync --delete --exclude .DS_Store "$ROOT/build/not-xcopy/not-xcopy/" "$HOST:/userdata/roms/art-games/not-xcopy/"
@@ -84,6 +84,17 @@ for part in "${parts[@]}"; do
 		# because on some cards the old and new names are the same file.
 		remote "rm -rf '/userdata/roms/pygame/not-xcopy' '/userdata/roms/pygame/Not XCOPY.pygame' '/userdata/roms/art-games/Not XCOPY.pygame'"
 		scp -q "${SSH_OPTS[@]}" "$ROOT/games/not-xcopy/not xcopy.pygame" "$HOST:/userdata/roms/art-games/"
+		remote python3 - <"$ROOT/device/list_game.py"
+		;;
+	meet)
+		remote mkdir -p /userdata/roms/art-meet/meet/fonts /userdata/system/configs/emulationstation
+		sync "$ROOT/systems/es_systems_artconsole.cfg" "$HOST:/userdata/system/configs/emulationstation/"
+		sync --delete --exclude .DS_Store --exclude __pycache__ --exclude /fonts/ --exclude /you.png "$ROOT/games/meet/meet/" "$HOST:/userdata/roms/art-meet/meet/"
+		sync "$ROOT"/theme/fonts/{HostGrotesk-SemiBold,HostGrotesk-Regular,GeistMono-Regular}.ttf "$HOST:/userdata/roms/art-meet/meet/fonts/"
+		sync "$ROOT"/games/meet/*.pygame "$HOST:/userdata/roms/art-meet/"
+		# Clear out where earlier versions were. The picture and friends are in /userdata/saves, so they stay.
+		remote "rm -rf /userdata/roms/art-games/meet /userdata/roms/art-games/meet.pygame /userdata/roms/art-meet/meet.pygame '/userdata/roms/art-meet/your picture.pygame'"
+		remote python3 -B /userdata/roms/art-meet/meet/cover.py /userdata/saves/pygame/meet.save.json
 		remote python3 - <"$ROOT/device/list_game.py"
 		;;
 	settings) ;; # below, because it has to be the last thing before the restart

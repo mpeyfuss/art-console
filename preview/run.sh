@@ -8,6 +8,7 @@ mkdir -p "$config" /userdata/{themes,roms/{tic80,pico8},system/logs}
 cp /project/systems/es_systems_artconsole.cfg /project/preview/es_input.cfg "$config/"
 ln -s /project/theme /userdata/themes/art-console
 cp -R /art /userdata/roms/art
+cp -R /roms/. /userdata/roms/
 touch /userdata/roms/tic80/{One,Two,Three}.tic /userdata/roms/pico8/Four.p8
 cat >"$config/es_settings.cfg" <<XML
 <?xml version="1.0"?>
