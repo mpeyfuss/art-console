@@ -57,7 +57,11 @@ If one misbehaves, `device/browser.sh` runs test pages, saves screenshots, frame
 
 ## not xcopy
 
-A ten-round game: is this picture by [XCOPY](https://xcopy.art), or a remix by someone else? Each one starts close up and pulls back twice. A right answer is worth 3 points, then 2, then 1. The artist and title come up after every answer.
+Is this picture by [XCOPY](https://xcopy.art), or a remix by someone else? Each one starts close up and pulls back twice. The artist and title come up after every answer. Up and down on the first screen pick a mode, and each keeps its own best score:
+
+- **Classic**: ten pictures. A right answer is worth 3 points, then 2, then 1. The last view is the whole picture, and it waits for you.
+- **Hard**: ten pictures, scored the same, but closer up, never shown whole, and with none of the easy ones. After nine seconds it counts as a miss.
+- **Streak**: keep going until you miss one. After ten in a row, the views are the ones from Hard.
 
 ```bash
 uv run tools/build_not_xcopy.py   # downloads the art, about 580 MB, once
@@ -68,13 +72,13 @@ It appears under Games, as the only pygame entry: `systems/` points pygame at `/
 
 As with art, `device/deploy.sh games` leaves only this project's games in that folder and deletes any others. Saves are kept.
 
-To play on a computer, with the arrow keys, A and X:
+To play on a computer, with the arrow keys, A, B, X and Y:
 
 ```bash
 uv run --python 3.13 --with pygame==2.6.1 python "build/not-xcopy/not xcopy.pygame"
 ```
 
-The works, credits and difficulty (1 to 3) are in `games/not-xcopy/works.json`. All of them come from XCOPY's own site: his from [Works](https://xcopy.art/works), the remixes from [Creative Commons](https://xcopy.art/creative-commons). Remix titles are taken from their filenames there, so some may not be the artist's exact title.
+The works, credits and difficulty (1 to 3) are in `games/not-xcopy/works.json`. All of them come from XCOPY's own site: his from [Works](https://xcopy.art/works), the remixes from [Creative Commons](https://xcopy.art/creative-commons). Remix titles are taken from their filenames there, so some may not be the artist's exact title. The close-ups and time limits for each mode are at the top of `games/not-xcopy/not xcopy.pygame`.
 
 ## meet
 

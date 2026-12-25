@@ -69,7 +69,7 @@ TIC-80, PICO-8, pygame and Ports are grouped under one Games row. TIC-80's 240×
 
 ## Still unproven
 
-- **not xcopy on the device.** Played only on a computer so far. Check the buttons, the speed of the animations, and loading between rounds.
+- **not xcopy on the device.** Played only on a computer so far. Check the buttons, the speed of the animations, and loading between rounds. In Hard, check that three seconds a view is enough on the small screen.
 - **meet between two consoles.** One console has shaken hands over Bluetooth, but no two have met. Check that the signal cutoff feels right, and that Bluetooth gamepads still reconnect after leaving meet.
 - **Video on the device.** Playback speed and seamless repeats are untested on real hardware.
 - **Text size.** Chosen from the pixel density, not from looking at the screen.

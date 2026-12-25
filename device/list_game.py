@@ -10,7 +10,7 @@ GAMES = {
         {
             "path": "./not xcopy.pygame",
             "name": "not xcopy",
-            "desc": "Ten pictures. Which are by XCOPY, and which are remixes?",
+            "desc": "Which pictures are by XCOPY, and which are remixes? Classic, Hard and Streak.",
             "image": "./not-xcopy/cover.png",
             "releasedate": "20261223T000000",
             "developer": "Art Console",

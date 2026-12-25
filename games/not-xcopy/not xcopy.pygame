@@ -1,7 +1,11 @@
-"""not xcopy: ten pictures, some by XCOPY, some remixes by other artists.
+"""not xcopy: is this picture by XCOPY, or a remix by another artist?
 
 Each picture starts as a close-up and pulls back twice. A right answer is worth
-3 points at the closest view, then 2, then 1. The full view has no time limit.
+3 points at the closest view, then 2, then 1. There are three modes:
+
+Classic  Ten pictures. The last view is the whole picture, with no time limit.
+Hard     Ten pictures, closer up and never whole. Running out of time is a miss.
+Streak   Pictures until the first miss. After ten, the views are Hard's.
 
 Batocera runs this file with pygame and turns the buttons into key presses
 (/usr/share/evmapy/pygame.keys), so the same keys work on a computer. Art, fonts
@@ -16,6 +20,7 @@ import random
 import threading
 from array import array
 from pathlib import Path
+from typing import NamedTuple
 
 import pygame
 
@@ -33,8 +38,45 @@ LEFT, RIGHT = 264, 454
 CELLS = [pygame.Rect(10, 412, 254, 58), pygame.Rect(266, 412, 188, 58), pygame.Rect(456, 412, 254, 58)]
 
 ROUNDS = 10
-LEVELS = [1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
-VIEWS = [(0.45, 4.0, 3), (0.75, 4.0, 2), (1.0, None, 1)]  # crop, seconds, points
+# Crop, seconds, points. Without seconds, the view waits for an answer.
+CLASSIC_VIEWS = [(0.45, 4.0, 3), (0.75, 4.0, 2), (1.0, None, 1)]
+HARD_VIEWS = [(0.22, 3.0, 3), (0.32, 3.0, 2), (0.45, 3.0, 1)]
+STREAK_VIEWS = [(0.45, 4.0, 3), (0.75, 4.0, 2), (1.0, 5.0, 1)]
+
+
+class Mode(NamedTuple):
+    id: str  # in the save file
+    name: str
+    line: str
+    views: list
+    levels: list  # how hard each picture is; the last one repeats
+    endless: bool = False
+
+
+MODES = [
+    Mode(
+        "classic",
+        "Classic",
+        "Ten pictures. Each starts close and pulls back.",
+        CLASSIC_VIEWS,
+        [1, 1, 2, 2, 2, 2, 3, 3, 3, 3],
+    ),
+    Mode(
+        "hard",
+        "Hard",
+        "Closer, faster, and you never see it all.",
+        HARD_VIEWS,
+        [2, 2, 2, 3, 3, 3, 3, 3, 3, 3],
+    ),
+    Mode(
+        "streak",
+        "Streak",
+        "One miss ends it. Harder after ten.",
+        STREAK_VIEWS,
+        [1, 1, 2, 2, 2, 2, 3],
+        endless=True,
+    ),
+]
 
 YES_KEYS = {pygame.K_y, pygame.K_LEFT, pygame.K_l, pygame.K_m}  # Y, left, L1, L2
 NO_KEYS = {pygame.K_a, pygame.K_RIGHT, pygame.K_r, pygame.K_s}  # A, right, R1, R2
@@ -46,12 +88,19 @@ RANKS = [
     (8, "Certified eye", "Hard to fool."),
     (6, "Right-click connoisseur", "You know the hand."),
     (4, "Coin flip", "A coin does this well."),
-    (0, "Save As guy", "Every one of them got you."),
+    (0, "Save As guy", "Nearly all of them got you."),
+]
+STREAK_RANKS = [
+    (25, "XCOPY, is that you?", "Nobody else gets this far."),
+    (15, "Certified eye", "Hard to fool."),
+    (8, "Right-click connoisseur", "You know the hand."),
+    (3, "Coin flip", "A coin does this now and then."),
+    (0, "Save As guy", "That one got you early."),
 ]
 
 
-def rank_for(right):
-    return next(r for r in RANKS if right >= r[0])
+def rank_for(right, ranks=RANKS):
+    return next(r for r in ranks if right >= r[0])
 
 
 # ---------------------------------------------------------------- choosing
@@ -62,8 +111,19 @@ def family(work):
     return work.get("after_id") or work.get("after") or work["id"]
 
 
-def pick_round(works, seen, rng=random):
-    """Ten works, easy to hard, four to six by XCOPY, longest unseen first."""
+def pick_one(works, answer, level, families, seen, rng):
+    """The work nearest this level, longest unseen first. None if there are none left."""
+    pool = [w for w in works if w["xcopy"] == answer and w.get("level") and family(w) not in families]
+    if not pool:
+        return None
+    nearest = min(abs(w["level"] - level) for w in pool)
+    pool = [w for w in pool if abs(w["level"] - level) == nearest]
+    oldest = min(seen.get(w["id"], 0) for w in pool)
+    return rng.choice([w for w in pool if seen.get(w["id"], 0) == oldest])
+
+
+def pick_round(works, seen, levels, rng=random):
+    """Ten works, easy to hard, four to six by XCOPY."""
     yes = rng.choice([4, 5, 5, 6])
     while True:
         answers = [True] * yes + [False] * (ROUNDS - yes)
@@ -71,15 +131,30 @@ def pick_round(works, seen, rng=random):
         if all(len(set(answers[i : i + 4])) > 1 for i in range(ROUNDS - 3)):
             break
     chosen, families = [], set()
-    for answer, level in zip(answers, LEVELS):
-        pool = [w for w in works if w["xcopy"] == answer and w.get("level") and family(w) not in families]
-        nearest = min(abs(w["level"] - level) for w in pool)
-        pool = [w for w in pool if abs(w["level"] - level) == nearest]
-        oldest = min(seen.get(w["id"], 0) for w in pool)
-        work = rng.choice([w for w in pool if seen.get(w["id"], 0) == oldest])
+    for answer, level in zip(answers, levels):
+        work = pick_one(works, answer, level, families, seen, rng)
         chosen.append(work)
         families.add(family(work))
     return chosen
+
+
+def pick_next(works, queue, seen, levels, rng=random):
+    """One more work for a streak, or None when every work has been used."""
+    level = levels[min(len(queue), len(levels) - 1)]
+    used = {w["id"] for w in queue}
+    unused = [w for w in works if w["id"] not in used]
+    # There are fewer families than works, so one can return after a while.
+    families = {family(w) for w in queue[-ROUNDS:]}
+    last = [w["xcopy"] for w in queue[-3:]]
+    answer = rng.random() < 0.5
+    if len(last) == 3 and len(set(last)) == 1:
+        answer = not last[0]
+    for avoid in (families, set()):
+        for says in (answer, not answer):
+            work = pick_one(unused, says, level, avoid, seen, rng)
+            if work:
+                return work
+    return None
 
 
 # ---------------------------------------------------------------- pictures
@@ -271,11 +346,16 @@ class Game:
         self.buttons = {}
         self.works = json.loads((DATA / "works.json").read_text(encoding="utf-8"))
         self.by_id = {w["id"]: w for w in self.works}
-        self.save = {"games": 0, "best": 0, "best_points": 0, "motion": True, "seen": {}}
+        self.save = {"games": 0, "bests": {}, "mode": MODES[0].id, "motion": True, "seen": {}}
         try:
             self.save.update(json.loads(SAVE.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             pass
+        # Saves from before there were modes have one best, for what is now Classic.
+        old = (self.save.pop("best", 0), self.save.pop("best_points", 0))
+        if self.save["games"] and not self.save["bests"]:
+            self.save["bests"][MODES[0].id] = old
+        self.mode = next((m for m in MODES if m.id == self.save["mode"]), MODES[0])
         self.running, self.paused = True, False
         self.go("title")
 
@@ -294,47 +374,84 @@ class Game:
     # -- flow
 
     def start(self):
-        self.queue = pick_round(self.works, self.save["seen"], self.rng)
+        self.save["mode"] = self.mode.id
+        self.old_best = self.best
+        self.queue = [] if self.mode.endless else pick_round(self.works, self.save["seen"], self.mode.levels, self.rng)
         self.results = []  # (work, right, points)
         self.next_round()
 
     def next_round(self):
         n = len(self.results)
-        if n == ROUNDS:
+        if self.mode.endless:
+            while len(self.queue) < n + 2:
+                work = pick_next(self.works, self.queue, self.save["seen"], self.mode.levels, self.rng)
+                if not work:
+                    break
+                self.queue.append(work)
+        if self.over:
             return self.finish()
         work = self.queue[n]
-        upcoming = self.queue[n + 1] if n + 1 < ROUNDS else None
+        upcoming = self.queue[n + 1] if n + 1 < len(self.queue) else None
         source = self.by_id.get(work.get("after_id"))
         self.loader.keep([work, upcoming, source])
         self.picture = self.loader.get(work)
         self.loader.ask(upcoming)
         self.loader.ask(source)
         self.source, self.show_source = source, False
+        self.views = HARD_VIEWS if self.mode.endless and n >= ROUNDS else self.mode.views
         self.view, self.view_t = 0, 0.0
         self.go("round")
 
+    @property
+    def over(self):
+        missed = self.mode.endless and self.results and not self.results[-1][1]
+        return missed or len(self.results) == len(self.queue)
+
+    @property
+    def right(self):
+        return sum(r[1] for r in self.results)
+
+    @property
+    def points(self):
+        return sum(r[2] for r in self.results)
+
+    @property
+    def score(self):
+        """What a best is judged by. Only the count matters in a streak."""
+        return (self.right, 0 if self.mode.endless else self.points)
+
+    @property
+    def best(self):
+        best = self.save["bests"].get(self.mode.id)
+        return tuple(best) if best else None
+
+    def keep_best(self):
+        if self.score > (self.best or (0, 0)):
+            self.save["bests"][self.mode.id] = self.score
+
     def answer(self, says_xcopy):
+        """says_xcopy is None when time runs out, which is always a miss."""
         work = self.picture.work
         right = says_xcopy == work["xcopy"]
-        points = VIEWS[self.view][2] if right else 0
+        points = self.views[self.view][2] if right else 0
         self.results.append((work, right, points))
         self.save["seen"][work["id"]] = self.save["games"] + 1
-        self.said = says_xcopy
+        if self.mode.endless and right:
+            self.keep_best()  # so quitting doesn't lose it
+            self.store()
+        self.late = says_xcopy is None
         self.sounds.play("right" if right else "wrong")
         self.go("reveal")
 
     def finish(self):
-        self.right = sum(r[1] for r in self.results)
-        self.points = sum(r[2] for r in self.results)
-        old = (self.save["best"], self.save["best_points"])
-        self.new_best = (self.right, self.points) > old
-        if self.new_best:
-            self.save["best"], self.save["best_points"] = self.right, self.points
+        self.new_best = self.score > (self.old_best or (0, 0))
+        self.keep_best()
         self.save["games"] += 1
         self.store()
         self.loader.keep([])
-        self.thumbs = [self.thumb(w) for w, _, _ in self.results]
-        self.cursor = 0
+        self.shown = self.results[-ROUNDS:]  # a streak can be longer than the screen has room for
+        self.thumbs = [self.thumb(w) for w, _, _ in self.shown]
+        self.cursor = len(self.shown) - 1 if self.mode.endless else 0
         self.sounds.play("end")
         self.go("end")
 
@@ -356,11 +473,17 @@ class Game:
         # Ignore a button still bouncing from the last screen.
         if self.t < 0.3 and self.scene != "title":
             return
+        # An answer pressed just as time ran out shouldn't skip past what the picture was.
+        if self.scene == "reveal" and self.late and self.t < 1:
+            return
         getattr(self, "press_" + self.scene)(key)
 
     def press_title(self, key):
         if key in GO_KEYS:
             self.start()
+        elif key in (pygame.K_UP, pygame.K_DOWN):
+            step = 1 if key == pygame.K_DOWN else -1
+            self.mode = MODES[(MODES.index(self.mode) + step) % len(MODES)]
         elif key == pygame.K_x:
             self.save["motion"] = not self.save["motion"]
             self.store()
@@ -387,7 +510,7 @@ class Game:
         moves = {pygame.K_LEFT: -1, pygame.K_RIGHT: 1, pygame.K_UP: -5, pygame.K_DOWN: 5}
         if key in moves:
             to = self.cursor + moves[key]
-            if 0 <= to < ROUNDS:
+            if 0 <= to < len(self.shown):
                 self.cursor = to
         elif key in GO_KEYS:
             self.start()
@@ -402,8 +525,10 @@ class Game:
         self.t += dt
         if self.scene == "round":
             self.view_t += dt
-            hold = VIEWS[self.view][1]
+            hold = self.views[self.view][1]
             if hold and self.view_t >= hold:
+                if self.view == len(self.views) - 1:
+                    return self.answer(None)
                 self.view += 1
                 self.view_t = 0.0
                 self.sounds.play("step")
@@ -456,33 +581,44 @@ class Game:
         if not self.save["motion"] or self.t % 3.2 < 2.2:
             self.text("not", "display", 128, (22, 0))
         self.text("xcopy", "display", 128, (22, 92))
+        self.rule((RIGHT, 8), (RIGHT + 2, 262))
+        about = "Which pictures are by XCOPY, and which are other artists' remixes?"
+        for n, part in enumerate(self.type.wrap(about, "regular", 21, 232, 4)):
+            self.text(part, "regular", 21, (RIGHT + 14, 20 + n * 26))
+        self.rule((RIGHT, 166), (712, 168))
+        flashing = "Contains flashing images. Press X to hold them still."
+        for n, part in enumerate(self.type.wrap(flashing, "regular", 21, 232, 3)):
+            self.text(part, "regular", 21, (RIGHT + 14, 176 + n * 26))
         y = 262
         self.rule((8, y), (712, y + 2))
-        for n, line in enumerate(
-            [
-                "Ten pictures. Some are by XCOPY, some are other artists' remixes.",
-                "Each starts close up, then pulls back. Call it early for more points.",
-                "Contains flashing images. Press X to hold them still.",
-            ]
-        ):
+        for n, mode in enumerate(MODES):
             top = y + 2 + n * 49
-            if n == 1:
+            if mode is self.mode:
                 pygame.draw.rect(self.screen, HIGHLIGHT, (10, top, 700, 47))
-            self.text(line, "regular", 21, (22, top + 24), anchor="midleft")
-            if n < 2:
+            self.text(mode.name, "bold", 24, (22, top + 24), anchor="midleft")
+            self.text(mode.line, "regular", 20, (LEFT + 14, top + 24), anchor="midleft")
+            if n < len(MODES) - 1:
                 self.rule((8, top + 47), (712, top + 49))
+        self.rule((LEFT, y), (LEFT + 2, 412))
         self.bar(("X", "Flashing: " + ("on" if self.save["motion"] else "off")), ("A", "Start"))
-        best = f"Best {self.save['best']}/{ROUNDS}" if self.save["games"] else "First game"
-        self.text(best, "mono", 18, CELLS[1].center, anchor="center")
+        self.text(self.best_text(), "mono", 18, CELLS[1].center, anchor="center")
+
+    def best_text(self):
+        if not self.best:
+            return "No best yet"
+        return f"Best {self.best[0]}" + ("" if self.mode.endless else f"/{ROUNDS}")
 
     def draw_round(self):
-        zoom, hold, points = VIEWS[self.view]
+        zoom, hold, points = self.views[self.view]
         self.picture.draw(self.screen, STAGE, self.art_ms, zoom)
         self.bar(("Y", "xcopy"), ("A", "not xcopy"))
         cell = CELLS[1]
         if hold:  # time left at this many points
             left = 1 - self.view_t / hold
             pygame.draw.rect(self.screen, HIGHLIGHT, (cell.x, cell.y, round(cell.w * left), cell.h))
+        if self.mode.endless:
+            self.text(f"{self.right} in a row", "mono", 18, cell.center, anchor="center")
+            return
         self.text(f"{len(self.results) + 1}/{ROUNDS}", "mono", 18, (cell.x + 14, cell.centery), anchor="midleft")
         self.text(f"+{points}", "bold", 30, (cell.right - 14, cell.centery), anchor="midright")
 
@@ -501,8 +637,9 @@ class Game:
         verdict = pygame.Rect(RIGHT + 2, 10, 254, 66)
         pygame.draw.rect(self.screen, HIGHLIGHT if right else INK, verdict)
         color = INK if right else PAPER
-        self.text("Right" if right else "Wrong", "display", 44, (x, verdict.centery), color, "midleft")
-        if right:
+        word = "Right" if right else "Too slow" if self.late else "Wrong"
+        self.text(word, "display", 44, (x, verdict.centery), color, "midleft")
+        if right and not self.mode.endless:
             self.text(f"+{points}", "bold", 30, (698, verdict.centery), color, "midright")
         self.rule((RIGHT, 76), (712, 78))
 
@@ -542,14 +679,15 @@ class Game:
         see = None
         if self.source:
             see = ("X", "See the remix" if self.show_source else "See the original")
-        self.bar(see, ("A", "Next" if len(self.results) < ROUNDS else "Score"))
-        won = sum(r[1] for r in self.results)
-        self.text(f"{won} of {len(self.results)} right", "mono", 18, CELLS[1].center, anchor="center")
+        self.bar(see, ("A", "Score" if self.over else "Next"))
+        tally = f"{self.right} in a row" if self.mode.endless else f"{self.right} of {len(self.results)} right"
+        self.text(tally, "mono", 18, CELLS[1].center, anchor="center")
 
     def draw_end(self):
-        _, name, line = rank_for(self.right)
+        endless = self.mode.endless
+        _, name, line = rank_for(self.right, STREAK_RANKS if endless else RANKS)
         self.rule((LEFT, 8), (LEFT + 2, 412))
-        self.text(f"{self.right}/{ROUNDS}", "display", 104, (20, 2))
+        self.text(str(self.right) if endless else f"{self.right}/{ROUNDS}", "display", 104, (20, 2))
         self.rule((8, 132), (266, 134))
         pygame.draw.rect(self.screen, HIGHLIGHT, (10, 134, 254, 96))
         lines = self.type.wrap(name, "bold", 28, 232, 2)
@@ -563,12 +701,12 @@ class Game:
             self.text(part, "regular", 21, (22, y))
             y += 26
         self.rule((8, 326), (266, 328))
-        self.text(f"{self.points} of {ROUNDS * VIEWS[0][2]} points", "mono", 18, (22, 337))
-        best = "New best" if self.new_best else f"Best {self.save['best']}/{ROUNDS}"
-        self.text(best, "mono", 18, (22, 371))
+        total = "Right in a row" if endless else f"{self.mode.name}: {self.points} points"
+        self.text(total, "mono", 18, (22, 337))
+        self.text("New best" if self.new_best else self.best_text(), "mono", 18, (22, 371))
 
-        # Everything you saw, right or wrong, with its credit.
-        for i, (_, right, _) in enumerate(self.results):
+        # What you saw, right or wrong, with its credit.
+        for i, (_, right, _) in enumerate(self.shown):
             box = pygame.Rect(275 + (i % 5) * 86, 22 + (i // 5) * 124, 82, 82)
             self.screen.blit(self.thumbs[i], box)
             if i == self.cursor:
@@ -576,7 +714,7 @@ class Game:
                 pygame.draw.rect(self.screen, INK, (box.x, box.y, 82, 110), 2)
             self.mark(right, (box.centerx, box.bottom + 14))
         self.rule((LEFT, 268), (712, 270))
-        work = self.results[self.cursor][0]
+        work = self.shown[self.cursor][0]
         y = 280
         for part in self.type.wrap(work["title"], "bold", 26, 416, 2):
             self.text(part, "bold", 26, (280, y))
