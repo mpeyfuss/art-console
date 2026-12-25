@@ -12,3 +12,12 @@ artist = "Artist name"
 year = 2024
 medium = "PNG"
 notes = "Anything you want to remember about it."
+
+# HTML and SVG run live. "file" can be a folder with an index.html.
+[[artwork]]
+file = "generative-piece"
+title = "Generative Piece"
+background = "white"   # behind the piece; black if you leave it out
+query = "seed=123"     # what the page finds after the ? in its address
+wait = 10              # seconds before its picture for the list is taken; 3 if you leave it out
+size = [1000, 1000]    # only for a page with one fixed size that isn't fitted by itself

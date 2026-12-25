@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>drawing</title>
+<style>
+	body { margin: 0; background: #fff; overflow: hidden }
+	svg { display: block; width: 100vw; height: 100vh }
+	#turn { transform-box: fill-box; transform-origin: center; animation: turn 6s linear infinite }
+	@keyframes turn { to { transform: rotate(360deg) } }
+</style>
+<!-- Text, blur, a gradient and both kinds of SVG animation, with a numbered square in each corner. -->
+<svg viewBox="0 0 720 480" font-family="monospace" font-size="24">
+	<defs>
+		<linearGradient id="sky"><stop stop-color="#f0f"/><stop offset="1" stop-color="#0ff"/></linearGradient>
+		<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+	</defs>
+	<g fill="#ff0"><path d="M0 0h60v60h-60zM660 0h60v60h-60zM0 420h60v60h-60zM660 420h60v60h-60z"/></g>
+	<text x="23" y="38">1</text><text x="683" y="38">2</text><text x="23" y="458">3</text><text x="683" y="458">4</text>
+	<circle cx="200" cy="240" r="70" fill="#f40" filter="url(#soft)"/>
+	<rect id="turn" x="300" y="180" width="120" height="120" fill="url(#sky)"/>
+	<circle cy="240" r="20"><animate attributeName="cx" values="480;660;480" dur="4s" repeatCount="indefinite"/></circle>
+	<text x="360" y="60" text-anchor="middle">SVG text, blur and motion</text>
+	<path d="M80 440H640" stroke="#000" stroke-width="2"/>
+</svg>
+<script src="fps.js"></script>

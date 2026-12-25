@@ -15,9 +15,9 @@ A skin and an art collection for the [Anbernic RG SP](https://anbernic.com/produ
 
 ## Add art
 
-Needs [uv](https://docs.astral.sh/uv/), plus ffmpeg for GIFs and videos.
+Needs [uv](https://docs.astral.sh/uv/), plus ffmpeg for GIFs and videos and Google Chrome for HTML and SVG.
 
-1. Put images, GIFs and videos in `collection/`. It is ignored by git.
+1. Put images, GIFs, videos, SVGs and HTML in `collection/`. It is ignored by git.
 2. Optional: copy `collection.example.toml` to `collection/collection.toml` to set titles, artists, years and order.
 3. Build it:
 
@@ -27,7 +27,29 @@ uv run tools/build_collection.py
 
 Batocera's viewer closes when a video ends, so anything shorter than two minutes is repeated to at least that length. Change it with `--min-seconds`.
 
-Videos with sound play it when you open them full screen, and stay silent in the list. This needs **Enable Video Preview Audio** on, under **Start > Sound Settings**.
+Videos with sound play it when you open them full screen, and stay silent in the list. This needs **Enable Video Preview Audio** on, under **Start > Sound Settings**, which `device/deploy.sh settings` does.
+
+### HTML and SVG
+
+These run live on the device, listed in Art with everything else. Batocera has no browser, so build a small one first. It's [Cog](https://github.com/Igalia/cog), from Debian's packages, and `device/deploy.sh` copies it over the first time it's needed. It takes about 600 MB of the card.
+
+```bash
+uv run tools/build_browser.py
+```
+
+- A piece is one `.svg` or `.html` file. If it loads other files, put them all in a folder with an `index.html`.
+- **A** closes a piece, as it does images and videos. So does **Function + Start**.
+- The background is black unless the piece paints its own. Set `background = "white"` in `collection.toml` to change it.
+- SVGs fill the screen. A page made for one fixed size, up to four times the screen, is shrunk to fit. If that guesses wrong, set `size = [1000, 1000]`; `size = [720, 480]` turns it off.
+- Pieces can read the buttons as a gamepad or as keys: the D-pad is the arrow keys, B is X, X is Space, Y is Z, Start is Enter and Select is Escape.
+- There's no mouse, so B also clicks the middle of the piece.
+- If a page reads settings from its address, as many generative works do, put them in `collection.toml`: `query = "seed=123"`.
+- Sound is blocked until the first button press, as in any browser, and the speaker barely carries low notes.
+- Pieces can use the network. The builder tells you which ones do.
+- Not supported: MP4 video inside a page, and fonts the piece doesn't bring itself beyond DejaVu.
+- Only add pieces you trust. The browser runs without its usual sandbox.
+
+If one misbehaves, `device/browser.sh` runs test pages, saves screenshots, frame rates and logs to `build/browser/test/`, and adds a **Web** row with those pages. The next `device/deploy.sh` takes the row off. `device/browser.sh remove` deletes the browser.
 
 ## not xcopy
 
@@ -38,7 +60,7 @@ uv run tools/build_not_xcopy.py   # downloads the art, about 580 MB, once
 device/deploy.sh games
 ```
 
-It appears under Games, as the only pygame entry: `systems/` points pygame at `/userdata/roms/art-games`, so Batocera's samples aren't listed. If it doesn't, turn on `pygame` in `Systems displayed`.
+It appears under Games, as the only pygame entry: `systems/` points pygame at `/userdata/roms/art-games`, so Batocera's samples aren't listed. If it doesn't, run `device/deploy.sh settings`.
 
 To play on a computer, with the arrow keys, A and X:
 
@@ -70,8 +92,7 @@ Screenshots land in `build/preview/`. To look at something specific, pass the ke
 device/deploy.sh
 ```
 
-6. On the device, open the menu with Start and choose `art-console` as the theme set, under the user interface settings.
-7. Batocera adds "All games" and "Favorites" rows by default. Turn them off under the game collection settings, and use `Systems displayed` on the same page to hide the systems you don't want.
+This also changes the menu's settings, so there's nothing to turn off by hand: it picks the skin, hides every system except Art and Games, removes the "All games" and "Favorites" rows, turns off the menu's music and clicks, turns on sound for videos, and stops A on the home screen from opening a list of manufacturers. The list is at the top of `device/settings.py`. It's applied again each time you copy everything, so change it there and not on the device. To apply only the settings, use `device/deploy.sh settings`.
 
 If `AC1.local` doesn't resolve, set the address: `export ART_CONSOLE_HOST=root@192.168.1.50`.
 
@@ -91,4 +112,4 @@ The fonts are [Host Grotesk](https://github.com/Element-Type/HostGrotesk) and [G
 
 ## License
 
-[MIT](LICENSE), except the fonts in `theme/fonts/`, which are under the SIL Open Font License. The artworks named in `collection/collection.toml` belong to their artists and aren't included. Neither is the art in not xcopy: XCOPY's own works are CC0, but the remixes may not be.
+[MIT](LICENSE), except the fonts in `theme/fonts/`, which are under the SIL Open Font License. No artworks are included, and that goes for the art in not xcopy too: XCOPY's own works are CC0, but the remixes may not be.

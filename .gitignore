@@ -1,6 +1,5 @@
 # Your art and anything generated from it
-/collection/*
-!/collection/collection.toml
+/collection/
 /build/
 .DS_Store
 __pycache__/

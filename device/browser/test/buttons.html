@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>buttons</title>
+<style>
+	body { margin: 0; height: 100vh; box-sizing: border-box; padding: 24px; background: #fff; color: #000; font: 24px/1.5 monospace; overflow: hidden }
+	b { background: #ff0; padding: 0 8px }
+	p { margin: 0 0 12px }
+</style>
+<p>Press the buttons. Tap B for a beep.</p>
+<p>Keys held: <b id="keys">none</b></p>
+<p>Last key: <b id="last">none</b></p>
+<p>Gamepad: <b id="pad">none</b></p>
+<p id="caps"></p>
+<script src="fps.js"></script>
+<script>
+	const $ = id => document.getElementById(id), held = new Set();
+	const show = () => $("keys").textContent = [...held].join(" ") || "none";
+	let audio;
+	function beep() {
+		audio ??= new AudioContext();
+		const tone = audio.createOscillator(), volume = audio.createGain();
+		volume.gain.value = .3;
+		tone.connect(volume).connect(audio.destination);
+		tone.frequency.value = 880;
+		tone.start();
+		tone.stop(audio.currentTime + .4);
+	}
+	addEventListener("keydown", e => {
+		held.add(e.code); $("last").textContent = e.code; show();
+		if (!e.repeat) console.log("KEY " + e.code);
+		if (e.code === "KeyX" && !e.repeat) beep();
+	});
+	addEventListener("keyup", e => { held.delete(e.code); show(); });
+	addEventListener("gamepadconnected", e => console.log("GAMEPAD " + e.gamepad.id));
+	let before = "";
+	setInterval(() => {
+		const pad = navigator.getGamepads?.().find(Boolean);
+		if (!pad) return;
+		const now = pad.buttons.flatMap((b, i) => b.pressed ? [i] : []).join(" ");
+		if (now && now !== before) console.log("PAD " + now);
+		before = now;
+		$("pad").textContent = "buttons " + now;
+	}, 50);
+	const gl = document.createElement("canvas").getContext("webgl2"), info = gl?.getExtension("WEBGL_debug_renderer_info");
+	$("caps").textContent = `${innerWidth}x${innerHeight}, WebGL2 ${gl ? "yes" : "no"}`;
+	console.log("CAPS " + JSON.stringify({ webgl2: !!gl, renderer: info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL), agent: navigator.userAgent, audio: !!window.AudioContext }));
+</script>

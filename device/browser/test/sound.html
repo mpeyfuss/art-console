@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sound</title>
+<style>
+	body { margin: 0; height: 100vh; box-sizing: border-box; padding: 24px; background: #fff; color: #000; font: 24px/1.5 monospace; overflow: hidden }
+	b { background: #ff0; padding: 0 8px }
+	p { margin: 0 0 12px }
+</style>
+<p>This page plays by itself.</p>
+<p>Now: <b id="now">starting</b></p>
+<p id="state"></p>
+<script>
+	// Pages can make sound two ways, so try both in turn: Web Audio, then an <audio> element.
+	const $ = id => document.getElementById(id), wait = s => new Promise(r => setTimeout(r, s * 1000));
+	const audio = new AudioContext();
+
+	function high() {
+		[523, 659, 784].forEach((pitch, i) => {
+			const tone = audio.createOscillator(), volume = audio.createGain(), at = audio.currentTime + .1 + i * .4;
+			volume.gain.value = .3;
+			tone.frequency.value = pitch;
+			tone.connect(volume).connect(audio.destination);
+			tone.start(at);
+			tone.stop(at + .35);
+		});
+	}
+
+	// One low note, as a WAV file.
+	const rate = 22050, n = rate * 1.2, wav = new DataView(new ArrayBuffer(44 + n * 2));
+	const text = (at, s) => [...s].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt()));
+	text(0, "RIFF"); wav.setUint32(4, 36 + n * 2, true); text(8, "WAVEfmt "); wav.setUint32(16, 16, true);
+	wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, rate, true); wav.setUint32(28, rate * 2, true);
+	wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); text(36, "data"); wav.setUint32(40, n * 2, true);
+	for (let i = 0; i < n; i++) wav.setInt16(44 + i * 2, Math.sin(i / rate * 2 * Math.PI * 294) * 9000, true);
+	const file = new Audio(URL.createObjectURL(new Blob([wav], { type: "audio/wav" })));
+	file.onerror = () => console.log("SOUND element error " + file.error?.code + " " + file.error?.message);
+
+	(async () => {
+		for (;;) {
+			$("now").textContent = "three high notes";
+			audio.resume().catch(e => console.log("SOUND context error " + e));
+			high();
+			await wait(2);
+			console.log(`SOUND context ${audio.state} at ${audio.currentTime.toFixed(2)} s`);
+			$("now").textContent = "one low note";
+			file.currentTime = 0;
+			file.play().catch(e => console.log("SOUND element error " + e));
+			await wait(2);
+			console.log(`SOUND element ${file.paused ? "stopped" : "playing"} at ${file.currentTime.toFixed(2)} s`);
+			$("state").textContent = `Web Audio ${audio.state} ${audio.currentTime.toFixed(1)} s, element ${file.currentTime.toFixed(1)} s`;
+		}
+	})();
+</script>

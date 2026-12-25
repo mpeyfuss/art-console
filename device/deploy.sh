@@ -2,21 +2,25 @@
 # Copy the project to the device and restart its menu.
 #
 #   device/deploy.sh                 everything
-#   device/deploy.sh theme           just the skin (also: systems, sleep, art, games)
+#   device/deploy.sh theme           just the skin (also: systems, sleep, art, games, settings)
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
+source "$ROOT/device/browser/install.sh"
+
+has_live_art() { compgen -G "$ROOT/build/art-live/*.sh" >/dev/null; }
 
 parts=("$@")
-[[ ${#parts[@]} -eq 0 ]] && parts=(theme systems sleep art games)
+[[ ${#parts[@]} -eq 0 ]] && parts=(theme systems sleep art games settings)
 for part in "${parts[@]}"; do
 	case "$part" in
-	theme | systems | sleep | art | games) ;;
-	*) echo "Unknown part: $part (use theme, systems, sleep, art or games)" >&2; exit 2 ;;
+	theme | systems | sleep | art | games | settings) ;;
+	*) echo "Unknown part: $part (use theme, systems, sleep, art, games or settings)" >&2; exit 2 ;;
 	esac
 	if [[ $part == art && ! -f "$ROOT/build/art/gamelist.xml" ]]; then
 		echo "No art built yet. Run: uv run tools/build_collection.py" >&2
 		exit 1
 	fi
+	if [[ $part == art ]] && has_live_art; then need_browser; fi
 	if [[ $part == games && ! -f "$ROOT/build/not-xcopy/not-xcopy/works.json" ]]; then
 		echo "not xcopy isn't built yet. Run: uv run tools/build_not_xcopy.py" >&2
 		exit 1
@@ -43,6 +47,8 @@ for part in "${parts[@]}"; do
 	systems)
 		remote mkdir -p /userdata/system/configs/emulationstation
 		sync "$ROOT/systems/es_systems_artconsole.cfg" "$HOST:/userdata/system/configs/emulationstation/"
+		# The debugging row from device/browser.sh.
+		remote 'rm -rf /userdata/system/configs/emulationstation/es_systems_artconsole_web.cfg /userdata/roms/art-web'
 		;;
 	sleep)
 		# Batocera's own hooks: it runs whatever is executable in these two folders.
@@ -59,6 +65,15 @@ for part in "${parts[@]}"; do
 		}
 		remote mkdir -p /userdata/roms/art
 		sync --delete --exclude .DS_Store "$ROOT/build/art/" "$HOST:/userdata/roms/art/"
+		# Works that run in the browser.
+		if has_live_art; then
+			install_browser
+			remote mkdir -p /userdata/roms/art-live
+			sync --delete --exclude .DS_Store "$ROOT/build/art-live/" "$HOST:/userdata/roms/art-live/"
+			sync "$ROOT/systems/es_systems_artconsole.cfg" "$HOST:/userdata/system/configs/emulationstation/"
+		else
+			remote 'rm -rf /userdata/roms/art-live'
+		fi
 		;;
 	games)
 		# The systems file points pygame at this folder, so send it too. The high score is in /userdata/saves.
@@ -71,8 +86,15 @@ for part in "${parts[@]}"; do
 		scp -q "${SSH_OPTS[@]}" "$ROOT/games/not-xcopy/not xcopy.pygame" "$HOST:/userdata/roms/art-games/"
 		remote python3 - <"$ROOT/device/list_game.py"
 		;;
+	settings) ;; # below, because it has to be the last thing before the restart
 	esac
 done
+
+# The running menu writes its own copy of these when it saves, so change them right before it's
+# restarted. The restart kills it, so it can't write them back.
+if [[ " ${parts[*]} " == *" settings "* ]]; then
+	remote python3 - <"$ROOT/device/settings.py"
+fi
 
 echo "Restarting the menu"
 remote batocera-es-swissknife --restart

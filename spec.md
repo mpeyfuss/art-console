@@ -39,7 +39,7 @@ The spec sheet from marcopeyfuss.com: black on white, one line weight, Host Grot
 | Stills | PNG or JPEG, up to 1440×960 so zooming stays sharp |
 | Stills 256px or smaller | Treated as pixel art: scaled by whole numbers with hard edges |
 | GIFs and videos | H.264 MP4 at up to 720×480, 30 fps |
-| Generative HTML or SVG | Not handled. Record it to video first |
+| Generative HTML or SVG | Runs live in its own browser (`tools/build_browser.py`), listed in Art |
 
 ## Games
 
