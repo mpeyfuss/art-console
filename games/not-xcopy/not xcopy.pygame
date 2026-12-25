@@ -198,6 +198,21 @@ class Sounds:
 # ---------------------------------------------------------------- text
 
 
+def draw_button(letter, font):
+    """A letter in a circle, 28 pixels across. font is its file.
+
+    Centered by the letter's own shape, because fonts leave uneven room around it, and drawn four
+    times as big, so it can sit between pixels.
+    """
+    big = pygame.Surface((112, 112), pygame.SRCALPHA)
+    big.fill((*INK, 0))
+    pygame.draw.circle(big, INK, (56, 56), 56, 8)
+    img = pygame.font.Font(str(font), 68).render(letter, True, INK)
+    shape = img.get_bounding_rect()
+    big.blit(img, (56 - shape.w / 2 - shape.x, 56 - shape.h / 2 - shape.y))
+    return pygame.transform.smoothscale(big, (28, 28))
+
+
 class Type:
     FILES = {
         "display": "HostGrotesk-Display.ttf",
@@ -253,6 +268,7 @@ class Game:
     def __init__(self, screen, rng=random):
         self.screen, self.rng = screen, rng
         self.type, self.sounds, self.loader = Type(), Sounds(), Loader()
+        self.buttons = {}
         self.works = json.loads((DATA / "works.json").read_text(encoding="utf-8"))
         self.by_id = {w["id"]: w for w in self.works}
         self.save = {"games": 0, "best": 0, "best_points": 0, "motion": True, "seen": {}}
@@ -403,9 +419,10 @@ class Game:
     def rule(self, a, b):
         pygame.draw.rect(self.screen, INK, pygame.Rect(a, (max(b[0] - a[0], 2), max(b[1] - a[1], 2))))
 
-    def button(self, letter, center, color=INK):
-        pygame.draw.circle(self.screen, color, center, 14, 2)
-        self.text(letter, "bold", 17, (center[0] + 1, center[1]), color, "center")
+    def button(self, letter, center):
+        if letter not in self.buttons:
+            self.buttons[letter] = draw_button(letter, DATA / "fonts" / Type.FILES["bold"])
+        self.screen.blit(self.buttons[letter], (center[0] - 14, center[1] - 14))
 
     def bar(self, left=None, right=None, lit=None):
         """The strip along the bottom: a button at each end, a cell between."""

@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Report what the device actually has. Read-only. Saves to build/probe.txt.
+#
+#   device/probe.sh
+#   device/probe.sh --to AC2         a device with another name, or its address
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
+[[ $# -eq 0 ]] || { echo "Use: device/probe.sh [--to name]" >&2; exit 2; }
 
 mkdir -p "$ROOT/build"
 remote bash -s <<'REMOTE' | tee "$ROOT/build/probe.txt"

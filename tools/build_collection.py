@@ -51,7 +51,7 @@ LAUNCHER = """\
 exec python3 /userdata/system/art-browser/open.py "$(dirname "$0")"/{page} {background} {query} \\
 	>>/userdata/system/logs/art-browser.log 2>&1
 """
-# There's no mouse on the device, so B (which types X) clicks the middle of the piece.
+# There's no mouse on the device, so A (which types X) clicks the middle of the piece.
 CLICKER = """
 <script>
 addEventListener("keydown", e => {

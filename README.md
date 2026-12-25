@@ -13,6 +13,10 @@ A skin and an art collection for the [Anbernic RG SP](https://anbernic.com/produ
 
 `spec.md` has the decisions and what is still unproven.
 
+## Buttons
+
+The same everywhere: **A** opens, confirms or interacts, and **B** goes back or closes. X and Y are extras, labeled on screen in the games. **Function + Start** closes any game or live piece.
+
 ## Add art
 
 Needs [uv](https://docs.astral.sh/uv/), plus ffmpeg for GIFs and videos and Google Chrome for HTML and SVG.
@@ -38,11 +42,11 @@ uv run tools/build_browser.py
 ```
 
 - A piece is one `.svg` or `.html` file. If it loads other files, put them all in a folder with an `index.html`.
-- **A** closes a piece, as it does images and videos. So does **Function + Start**.
+- **B** closes a piece, as it does images and videos. So does **Function + Start**.
 - The background is black unless the piece paints its own. Set `background = "white"` in `collection.toml` to change it.
 - SVGs fill the screen. A page made for one fixed size, up to four times the screen, is shrunk to fit. If that guesses wrong, set `size = [1000, 1000]`; `size = [720, 480]` turns it off.
-- Pieces can read the buttons as a gamepad or as keys: the D-pad is the arrow keys, B is X, X is Space, Y is Z, Start is Enter and Select is Escape.
-- There's no mouse, so B also clicks the middle of the piece.
+- Pieces can read the buttons as a gamepad or as keys: the D-pad is the arrow keys, A is X, X is Space, Y is Z, Start is Enter and Select is Escape.
+- There's no mouse, so A also clicks the middle of the piece.
 - If a page reads settings from its address, as many generative works do, put them in `collection.toml`: `query = "seed=123"`.
 - Sound is blocked until the first button press, as in any browser, and the speaker barely carries low notes.
 - Pieces can use the network. The builder tells you which ones do.
@@ -61,6 +65,8 @@ device/deploy.sh games
 ```
 
 It appears under Games, as the only pygame entry: `systems/` points pygame at `/userdata/roms/art-games`, so Batocera's samples aren't listed. If it doesn't, run `device/deploy.sh settings`.
+
+As with art, `device/deploy.sh games` leaves only this project's games in that folder and deletes any others. Saves are kept.
 
 To play on a computer, with the arrow keys, A and X:
 
@@ -122,9 +128,15 @@ Screenshots land in `build/preview/`. To look at something specific, pass the ke
 device/deploy.sh
 ```
 
-This also changes the menu's settings, so there's nothing to turn off by hand: it picks the skin, hides every system except Art, Games and Meet, removes the "All games" and "Favorites" rows, turns off the menu's music and clicks, turns on sound for videos, and stops A on the home screen from opening a list of manufacturers. The list is at the top of `device/settings.py`. It's applied again each time you copy everything, so change it there and not on the device. To apply only the settings, use `device/deploy.sh settings`.
+This also changes the menu's settings, so there's nothing to turn off by hand: it picks the skin, hides every system except Art, Games and Meet, removes the "All games" and "Favorites" rows, turns off the menu's music and clicks, turns on sound for videos, shows the battery on the home screen, makes A confirm and B go back as they do in the games, keeps left and right from jumping between sections, and stops the back button on the home screen from opening a list of manufacturers. The list is at the top of `device/settings.py`. It's applied again each time you copy everything, so change it there and not on the device. To apply only the settings, use `device/deploy.sh settings`.
 
-If `AC1.local` doesn't resolve, set the address: `export ART_CONSOLE_HOST=root@192.168.1.50`.
+The scripts look for a device named `AC1`. For one with another name, say which with `--to`. It works with every script in this section and with `device/browser.sh`:
+
+```bash
+device/deploy.sh --to AC2
+```
+
+If the name doesn't resolve, use the address: `--to 192.168.1.50`. To change the default for the whole terminal session, `export ART_CONSOLE_HOST=root@AC2.local`.
 
 To see what the device really has (Python, Bluetooth, sleep states, buttons):
 

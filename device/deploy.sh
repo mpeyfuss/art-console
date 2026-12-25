@@ -3,6 +3,7 @@
 #
 #   device/deploy.sh                 everything
 #   device/deploy.sh theme           just the skin (also: systems, sleep, art, games, meet, settings)
+#   device/deploy.sh --to AC2 theme  a device with another name, or its address
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 source "$ROOT/device/browser/install.sh"
@@ -38,7 +39,7 @@ remote 'test -d /userdata/system' || {
 sync() { rsync -rt -e "ssh ${SSH_OPTS[*]}" "$@"; }
 
 for part in "${parts[@]}"; do
-	echo "Copying $part"
+	echo "Copying $part to $HOST"
 	case "$part" in
 	theme)
 		remote mkdir -p /userdata/themes/art-console
@@ -77,13 +78,17 @@ for part in "${parts[@]}"; do
 		;;
 	games)
 		# The systems file points pygame at this folder, so send it too. Saves are in /userdata/saves.
-		remote mkdir -p /userdata/roms/art-games/not-xcopy /userdata/system/configs/emulationstation
+		remote mkdir -p /userdata/roms/art-games /userdata/system/configs/emulationstation
 		sync "$ROOT/systems/es_systems_artconsole.cfg" "$HOST:/userdata/system/configs/emulationstation/"
-		sync --delete --exclude .DS_Store "$ROOT/build/not-xcopy/not-xcopy/" "$HOST:/userdata/roms/art-games/not-xcopy/"
 		# Clear out where earlier versions of this script put the game. This comes before the copy
 		# because on some cards the old and new names are the same file.
 		remote "rm -rf '/userdata/roms/pygame/not-xcopy' '/userdata/roms/pygame/Not XCOPY.pygame' '/userdata/roms/art-games/Not XCOPY.pygame'"
-		scp -q "${SSH_OPTS[@]}" "$ROOT/games/not-xcopy/not xcopy.pygame" "$HOST:/userdata/roms/art-games/"
+		# Like art, this leaves only what's here: add a game by linking its files into this folder.
+		# The list stays, because it has the play counts. list_game.py takes the removed games off it.
+		stage="$SSH_DIR/games" # common.sh deletes this folder at the end
+		mkdir "$stage"
+		ln -s "$ROOT/build/not-xcopy/not-xcopy" "$ROOT/games/not-xcopy/not xcopy.pygame" "$stage/"
+		sync -L --delete --exclude .DS_Store --exclude /gamelist.xml "$stage/" "$HOST:/userdata/roms/art-games/"
 		remote python3 - <"$ROOT/device/list_game.py"
 		;;
 	meet)

@@ -4,6 +4,7 @@
 #   device/browser.sh            open the test pages, save what happened, and add them as a Web row
 #   device/browser.sh sound      the same, but only test sound
 #   device/browser.sh remove     delete the browser from the device
+#   device/browser.sh --to AC2   a device with another name, or its address
 #
 # Results go to build/browser/test. device/deploy.sh takes the Web row off again.
 set -euo pipefail
@@ -17,7 +18,7 @@ configs=/userdata/system/configs/emulationstation
 case "$action" in
 all | sound) need_browser ;;
 remove) ;;
-*) echo "Use: device/browser.sh [sound | remove]" >&2; exit 2 ;;
+*) echo "Use: device/browser.sh [--to name] [sound | remove]" >&2; exit 2 ;;
 esac
 remote 'test -d /userdata/system' || {
 	echo "Can't reach a Batocera device at $HOST. Is it awake and on Wi-Fi?" >&2

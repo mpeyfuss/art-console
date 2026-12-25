@@ -76,10 +76,26 @@ class Sounds:
             getattr(self, name).play()
 
 
+def draw_button(letter, font):
+    """A letter in a circle, 28 pixels across. font is its file.
+
+    Centered by the letter's own shape, because fonts leave uneven room around it, and drawn four
+    times as big, so it can sit between pixels.
+    """
+    big = pygame.Surface((112, 112), pygame.SRCALPHA)
+    big.fill((*INK, 0))
+    pygame.draw.circle(big, INK, (56, 56), 56, 8)
+    img = pygame.font.Font(str(font), 68).render(letter, True, INK)
+    shape = img.get_bounding_rect()
+    big.blit(img, (56 - shape.w / 2 - shape.x, 56 - shape.h / 2 - shape.y))
+    return pygame.transform.smoothscale(big, (28, 28))
+
+
 class Meet:
     def __init__(self, screen, rng=random, air=open_air, start="meeting"):
         self.screen, self.rng = screen, rng
         self.fonts, self.pictures = {}, {}
+        self.buttons = {}
         self.sounds = Sounds()
         self.open_air, self.air, self.shook = air, None, None
         first = not self.load()
@@ -206,11 +222,11 @@ class Meet:
         getattr(self, "press_" + self.scene)(key)
 
     def lift(self, key):
-        if key in (pygame.K_a, pygame.K_RETURN) and self.air:
+        if key == pygame.K_a and self.air:
             self.shake.release()
 
     def press_meeting(self, key):
-        if key in (pygame.K_a, pygame.K_RETURN):
+        if key == pygame.K_a:
             self.shake.press(time.monotonic())
         elif key in (pygame.K_LEFT, pygame.K_RIGHT):
             self.shake.turn(MOVES[key][0])
@@ -222,7 +238,7 @@ class Meet:
 
     def press_met(self, key):
         # Not while the hands are still shaking: the button that did it may still be bouncing.
-        if self.t > SHAKE + 0.4 and key in (pygame.K_a, pygame.K_b, pygame.K_RETURN, pygame.K_ESCAPE):
+        if self.t > SHAKE + 0.4 and key in (pygame.K_a, pygame.K_b, pygame.K_ESCAPE):
             self.go("meeting")
 
     def press_friends(self, key):
@@ -251,7 +267,7 @@ class Meet:
         dx, dy = MOVES.get(key, (0, 0))
         if dy:
             self.row = (self.row + dy) % (len(pfp.TRAITS) + 1)
-        elif self.row == 0 and key in (pygame.K_a, pygame.K_RETURN):
+        elif self.row == 0 and key == pygame.K_a:
             self.letter = DONE if self.name else 0
             self.go("typing")
         elif self.row and (dx or key == pygame.K_a):
@@ -344,8 +360,9 @@ class Meet:
     def button(self, letter, x, label, side="left"):
         """A button and what it does. x is the outer edge."""
         y, way = BAR.centery, 1 if side == "left" else -1
-        pygame.draw.circle(self.screen, INK, (x + way * 14, y), 14, 2)
-        self.text(letter, "HostGrotesk-SemiBold", 17, (x + way * 14 + 1, y), anchor="center")
+        if letter not in self.buttons:
+            self.buttons[letter] = draw_button(letter, FONTS / "HostGrotesk-SemiBold.ttf")
+        self.screen.blit(self.buttons[letter], (x + way * 14 - 14, y - 14))
         self.text(label, "HostGrotesk-SemiBold", 24, (x + way * 38, y), anchor="mid" + side)
 
     def draw(self):
@@ -470,8 +487,8 @@ class Meet:
         friend = self.friends[self.friend]
         if self.parting:
             name = friend["name"] or "no name"
-            self.text(f"Remove {name}?", "HostGrotesk-SemiBold", 24, (22, BAR.centery), anchor="midleft")
-            self.button("B", 420, "Keep")
+            self.button("B", 22, "Keep")
+            self.text(f"Remove {name}?", "HostGrotesk-SemiBold", 24, BAR.center, anchor="center")
             self.button("A", 698, "Remove", "right")
             return
         times = "Met once" if friend["times"] == 1 else f"Met {friend['times']} times"
@@ -480,9 +497,9 @@ class Meet:
             times += f", {day:%b} {day.day}"
         except (KeyError, TypeError, ValueError):
             pass
-        self.text(times, "GeistMono-Regular", 18, (22, BAR.centery + 1), anchor="midleft")
-        self.button("X", 456, "Remove")
-        self.button("B", 698, "Back", "right")
+        self.button("B", 22, "Back")
+        self.button("X", 142, "Remove")
+        self.text(times, "GeistMono-Regular", 18, (698, BAR.centery + 1), anchor="midright")
 
     def draw_you(self):
         self.screen.blit(self.picture(self.code, 4), (18, 18))
@@ -520,13 +537,13 @@ class Meet:
                 if i == self.row:
                     self.arrow(value.left - 18, middle, -1)
             y += h
-        self.button("X", 22, "Shuffle")
+        # The first time, B goes on to meeting people.
+        self.button("B", 22, "Back" if self.start == "making" else "Done")
+        self.button("X", 142, "Shuffle")
         if self.past:
-            self.button("Y", 190, "Undo")
-        if self.row == 0:
-            self.button("A", 698, "Edit name" if self.name else "Add name", "right")
-        else:
-            self.button("B", 698, "Done", "right")
+            self.button("Y", 290, "Undo")
+        name = "Edit name" if self.name else "Add name"
+        self.button("A", 698, "Change" if self.row else name, "right")
 
     def arrow(self, tip, y, way, size=9):
         back, half = tip - way * size, size * 7 // 9

@@ -18,8 +18,15 @@ SETTINGS = {
     "audio.bgmusic": False,  # Frontend music
     "EnableSounds": False,  # Navigation sounds
     "VideoAudio": True,  # Video preview audio. Off would also mute videos opened full screen.
+    "ShowBattery": "icon",  # Show battery status
     "CollectionSystemsAuto": "",  # The "All games" and "Favorites" rows
-    # On the home screen, the back button (A on the RG SP) opens a list to jump by whatever the
+    # A confirms and B goes back, as in our games. Batocera has them the other way around. Live
+    # works have the same buttons in browser/buttons.keys, so change both together.
+    "InvertButtons": True,  # Switch confirm & cancel buttons in EmulationStation
+    # In a list, left and right would jump to the next row of the home screen, and so would L2 and R2.
+    "QuickSystemSelect": False,
+    "QuickJumpLetter": True,  # L2 and R2 go to the next letter instead
+    # On the home screen, the back button opens a list to jump by whatever the
     # systems are sorted by. EmulationStation has no switch for that, but a sort it doesn't know
     # has no list, and falls back to sorting by name.
     "SortSystems": "name",

@@ -1,4 +1,4 @@
-"""Runs on the device: give our games their pictures and details in the menu."""
+"""Runs on the device: give our games their pictures and details in the menu, and drop games that are gone."""
 
 import os
 import sys
@@ -40,16 +40,12 @@ GAMES = {
         },
     ],
 }
-MOVED = {"./meet.pygame", "./your picture.pygame"}  # what earlier versions of meet were called
 
 for folder, games in GAMES.items():
     if not os.path.isdir(os.path.join(ROMS, folder)):
         continue
     file = os.path.join(ROMS, folder, "gamelist.xml")
     root = ET.parse(file).getroot() if os.path.exists(file) else ET.Element("gameList")
-    for old in root.findall("game"):
-        if old.findtext("path") in MOVED:
-            root.remove(old)
     for details in games:
         if not os.path.exists(os.path.join(ROMS, folder, details["path"])):
             continue
@@ -61,5 +57,10 @@ for folder, games in GAMES.items():
             if field is None:
                 field = ET.SubElement(game, key)
             field.text = value
+    # After the loop above, which corrects the path of a game that was renamed.
+    for game in root.findall("game"):
+        if not os.path.exists(os.path.join(ROMS, folder, game.findtext("path") or "")):
+            print("Took off the list:", game.findtext("name") or game.findtext("path"))
+            root.remove(game)
     ET.ElementTree(root).write(file + ".part", encoding="utf-8", xml_declaration=True)
     os.replace(file + ".part", file)

@@ -2,8 +2,8 @@
 	"actions_player1": [
 		{"trigger": "start", "type": "key", "target": ["KEY_ENTER"]},
 		{"trigger": "select", "type": "key", "target": ["KEY_ESC"]},
-		{"trigger": "a", "type": "key", "target": ["KEY_LEFTALT", "KEY_F4"]},
-		{"trigger": "b", "type": "key", "target": ["KEY_X"]},
+		{"trigger": "a", "type": "key", "target": ["KEY_X"]},
+		{"trigger": "b", "type": "key", "target": ["KEY_LEFTALT", "KEY_F4"]},
 		{"trigger": "x", "type": "key", "target": ["KEY_SPACE"]},
 		{"trigger": "y", "type": "key", "target": ["KEY_Z"]},
 		{"trigger": "pageup", "type": "key", "target": ["KEY_Q"]},

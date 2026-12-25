@@ -15,6 +15,9 @@ cat >"$config/es_settings.cfg" <<XML
 <config>
 	<string name="ThemeSet" value="art-console" />
 	<string name="CollectionSystemsAuto" value="" />
+	<bool name="InvertButtons" value="true" />
+	<bool name="QuickSystemSelect" value="false" />
+	<bool name="QuickJumpLetter" value="true" />
 </config>
 XML
 

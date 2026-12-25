@@ -1,6 +1,6 @@
 """Runs on the device: open a web page or SVG full screen, using the browser from tools/build_browser.py.
 
-    python3 open.py page.html [color] [query]   show it, over that background (A leaves)
+    python3 open.py page.html [color] [query]   show it, over that background (B leaves)
     python3 open.py --setup                     one-time preparation, after unpacking
     python3 open.py --forget                    drop anything pages have saved
 

@@ -34,19 +34,22 @@
 			<zIndex>10</zIndex>
 		</text>
 
-		<!-- Battery, at the bottom right of the title block. The launcher writes the
-		     text ("62%") and sizes the box to fit it, so it is placed by its right edge. -->
-		<batteryText name="battery">
-			<pos>0.96944 0.53</pos>           <!-- right edge 698 -->
+		<!-- Battery, at the bottom right of the title block. The launcher picks the picture: a bar
+		     for each quarter left, none at 5% or less, and a bolt while charging. They're drawn
+		     at exactly this size, in white so the color applies. -->
+		<batteryIcon name="battery">
+			<pos>0.96944 0.54792</pos>        <!-- right edge 698, y 263 -->
 			<origin>1 0</origin>
-			<size>0.12 0.07083</size>
-			<fontPath>${mono}</fontPath>
-			<fontSize>0.0417</fontSize>       <!-- 20px -->
+			<size>0.05556 0.0375</size>       <!-- 40 x 18 -->
 			<color>${ink}</color>
-			<alignment>right</alignment>
-			<verticalAlignment>center</verticalAlignment>
+			<full>${themePath}/art/battery/full.svg</full>
+			<at75>${themePath}/art/battery/75.svg</at75>
+			<at50>${themePath}/art/battery/50.svg</at50>
+			<at25>${themePath}/art/battery/25.svg</at25>
+			<empty>${themePath}/art/battery/empty.svg</empty>
+			<incharge>${themePath}/art/battery/charging.svg</incharge>
 			<zIndex>12</zIndex>
-		</batteryText>
+		</batteryIcon>
 
 		<!-- Sections -->
 		<image name="listRule" extra="true">
