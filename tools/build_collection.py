@@ -14,6 +14,9 @@ collection.example.toml). Needs ffmpeg and ffprobe on PATH for GIFs and videos.
 SVG and HTML files, and folders with an index.html, run live on the device in
 its own browser. They go to build/art-live/, because the device has to start
 them differently. Needs Google Chrome, to picture them for the list.
+
+The owner's page converts by the same rules, in device/page/www/app.js. Change
+them together.
 """
 
 import argparse

@@ -1,0 +1,50 @@
+#!/bin/bash
+# A Batocera service: the page owners open over the USB cable. device/deploy.sh page turns it on.
+folder=/userdata/system/art-console
+update=/userdata/system/art-console-update
+pid=/run/art-console-page.pid
+
+stop() {
+	[ -e "$pid" ] || return 0
+	# Only if that number is still this program's.
+	old="$(cat "$pid")"
+	rm -f "$pid"
+	tr '\0' ' ' 2>/dev/null <"/proc/$old/cmdline" | grep -q "$folder/server.py" || return 0
+	kill "$old"
+	# Until it's gone, the next one can't have its place.
+	for _ in $(seq 50); do kill -0 "$old" 2>/dev/null || return 0; sleep 0.1; done
+	kill -9 "$old"
+}
+
+start() {
+	stop
+	nohup python3 "$folder/server.py" >/userdata/system/logs/art-console-page.log 2>&1 </dev/null &
+	echo $! >"$pid"
+}
+
+# An update is waiting: one that just arrived, or one the power went out on. The installer starts the
+# page itself. If it was stopped partway, it puts the old files back. If it can't run at all, start the
+# page without it.
+install() {
+	python3 -B "$update/new/install.py" && return
+	[ -e "$update/undo" ] || printf 'The update was interrupted, so the previous version was restored.' >"$update/undo"
+	python3 -B "$update/new/install.py" && return
+	rm -f "$update/ready"
+	start
+}
+
+installing="$ART_CONSOLE_INSTALLING" # the installer sets this
+unset ART_CONSOLE_INSTALLING
+
+case "$1" in
+start)
+	if [ -z "$installing" ] && [ -e "$update/ready" ]; then
+		install >/userdata/system/logs/art-console-update.log 2>&1 </dev/null &
+	else
+		start
+	fi
+	;;
+stop) stop ;;
+status) [ -e "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null && echo started || echo stopped ;;
+esac
+exit 0

@@ -1,0 +1,51 @@
+# Builds and signs an update for consoles. tools/release.py starts this. The signing key is only in the
+# "release" environment, which only main can use.
+name: Release
+run-name: ${{ inputs.publish && 'Publish update' || 'Build test update' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to owners. Otherwise this only builds a file to test.
+        type: boolean
+        default: false
+      notes:
+        description: Release notes, one line. Owners see them.
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write # to push to the updates branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.10
+          enable-cache: false
+      - name: Build and sign
+        run: uv run --locked --script tools/release.py ci
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+          UPDATE_KEY_PASSPHRASE: ${{ secrets.UPDATE_KEY_PASSPHRASE }}
+          PUBLISH: ${{ inputs.publish }}
+          NOTES: ${{ inputs.notes }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update
+          path: build/updates/*.update
+          if-no-files-found: error
+          retention-days: 30

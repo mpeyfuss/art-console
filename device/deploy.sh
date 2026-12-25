@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Copy the project to the device and restart its menu.
 #
-#   device/deploy.sh                 everything
-#   device/deploy.sh theme           just the skin (also: systems, sleep, art, games, meet, settings)
+#   device/deploy.sh                 everything but art
+#   device/deploy.sh theme           only the theme (also: usb, systems, sleep, page, games, meet, settings)
+#   device/deploy.sh art             replace the console's art with build/art
+#   device/deploy.sh art --replace   the same, even if its owner has changed the art on it
 #   device/deploy.sh --to AC2 theme  a device with another name, or its address
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
@@ -10,37 +12,49 @@ source "$ROOT/device/browser/install.sh"
 
 has_live_art() { compgen -G "$ROOT/build/art-live/*.sh" >/dev/null; }
 
-parts=("$@")
-[[ ${#parts[@]} -eq 0 ]] && parts=(theme systems sleep art games meet settings)
+# Art isn't in the list: a console starts without any, and it's its owner's after that.
+parts=() replace=""
+for arg in "$@"; do
+	if [[ $arg == --replace ]]; then replace=1; else parts+=("$arg"); fi
+done
+[[ ${#parts[@]} -eq 0 ]] && parts=(usb theme systems sleep page games meet settings)
 for part in "${parts[@]}"; do
 	case "$part" in
-	theme | systems | sleep | art | games | meet | settings) ;;
-	*) echo "Unknown part: $part (use theme, systems, sleep, art, games, meet or settings)" >&2; exit 2 ;;
+	usb | theme | systems | sleep | page | art | games | meet | settings) ;;
+	*) echo "Unknown part: $part (use usb, theme, systems, sleep, page, art, games, meet or settings)" >&2; exit 2 ;;
 	esac
 	if [[ $part == art && ! -f "$ROOT/build/art/gamelist.xml" ]]; then
-		echo "No art built yet. Run: uv run tools/build_collection.py" >&2
+		echo "No built art. Run: uv run tools/build_collection.py" >&2
 		exit 1
 	fi
 	if [[ $part == art ]] && has_live_art; then need_browser; fi
+	if [[ $part == page ]]; then "$ROOT/tools/build_page.py"; fi
 	if [[ $part == games && ! -f "$ROOT/build/not-xcopy/not-xcopy/works.json" ]]; then
-		echo "not xcopy isn't built yet. Run: uv run tools/build_not_xcopy.py" >&2
+		echo "not xcopy is not built. Run: uv run tools/build_not_xcopy.py" >&2
 		exit 1
 	fi
 done
 
-remote 'test -d /userdata/system' || {
-	echo "Can't reach a Batocera device at $HOST. Is it awake and on Wi-Fi?" >&2
-	echo "If ssh said \"No route to host\", macOS may be blocking this terminal app: allow it in" >&2
-	echo "System Settings > Privacy & Security > Local Network." >&2
-	exit 1
-}
+need_device
 
 # No owner or permission flags: /userdata may be on a filesystem without them.
 sync() { rsync -rt -e "ssh ${SSH_OPTS[*]}" "$@"; }
 
 for part in "${parts[@]}"; do
-	echo "Copying $part to $HOST"
+	echo "Deploying $part to $HOST"
 	case "$part" in
+	usb)
+		# Batocera's own hook. /boot is read-only except while this writes to it.
+		# shellcheck disable=SC2016 # expands on the device
+		remote 'f=/boot/boot-custom.sh; [ ! -e $f ] || grep -q "^# art-console:" $f' || {
+			echo "/boot/boot-custom.sh already exists on the console and is not from this project. Move it first." >&2
+			exit 1
+		}
+		if ! remote cmp -s - /boot/boot-custom.sh <"$ROOT/device/usb/boot-custom.sh"; then
+			remote 'mount -o remount,rw /boot && cat >/boot/boot-custom.new && mv /boot/boot-custom.new /boot/boot-custom.sh; ok=$?; sync; mount -o remount,ro /boot; exit $ok' <"$ROOT/device/usb/boot-custom.sh"
+		fi
+		remote bash /boot/boot-custom.sh start
+		;;
 	theme)
 		remote mkdir -p /userdata/themes/art-console
 		sync --delete --exclude .DS_Store "$ROOT/theme/" "$HOST:/userdata/themes/art-console/"
@@ -61,9 +75,14 @@ for part in "${parts[@]}"; do
 		# This mirrors build/art, so make sure the folder is ours before deleting from it.
 		# shellcheck disable=SC2016 # expands on the device
 		remote 'd=/userdata/roms/art; [ ! -d $d ] || [ -z "$(ls -A $d)" ] || [ -e $d/.art-console ]' || {
-			echo "/userdata/roms/art has files this project didn't put there. Move them first." >&2
+			echo "/userdata/roms/art contains files that are not from this project. Move them first." >&2
 			exit 1
 		}
+		if [[ -z $replace ]] && remote test -e /userdata/roms/art/.changed-by-owner; then
+			echo "The art on this console was edited on the owner page. Deploying would overwrite it." >&2
+			echo "To overwrite it: device/deploy.sh art --replace" >&2
+			exit 1
+		fi
 		remote mkdir -p /userdata/roms/art
 		sync --delete --exclude .DS_Store "$ROOT/build/art/" "$HOST:/userdata/roms/art/"
 		# Works that run in the browser.
@@ -75,6 +94,22 @@ for part in "${parts[@]}"; do
 		else
 			remote 'rm -rf /userdata/roms/art-live'
 		fi
+		;;
+	page)
+		# What the owner opens at http://10.10.10.10. It also keeps Art on the home screen when there's no art.
+		app=/userdata/system/art-console
+		changes="$(git -C "$ROOT" status --porcelain 2>/dev/null || true)" # a + marks unsaved work
+		# The second line is when it was made. The page compares updates with it (tools/release.py).
+		{
+			echo "$(git -C "$ROOT" log -1 --format='%cs %h' 2>/dev/null || date +%F)${changes:++}"
+			git -C "$ROOT" log -1 --format=%ct 2>/dev/null || date +%s
+		} >"$ROOT/build/page/version"
+		remote mkdir -p "$app" /userdata/system/services /userdata/system/logs
+		sync --delete --exclude .DS_Store --exclude __pycache__ --exclude /incoming/ "$ROOT/build/page/" "$HOST:$app/"
+		sync "$ROOT/device/page/art_console" "$HOST:/userdata/system/services/"
+		remote "python3 -B $app/server.py --prepare"
+		remote 'batocera-settings-get system.services | grep -qw art_console || batocera-services enable art_console'
+		remote bash /userdata/system/services/art_console start
 		;;
 	games)
 		# The systems file points pygame at this folder, so send it too. Saves are in /userdata/saves.
@@ -112,5 +147,10 @@ if [[ " ${parts[*]} " == *" settings "* ]]; then
 	remote python3 - <"$ROOT/device/settings.py"
 fi
 
-echo "Restarting the menu"
+if [[ ${parts[*]} == usb ]]; then
+	echo "USB access enabled. Connect the console with a USB cable."
+	exit
+fi
+
+echo "Restarting EmulationStation"
 remote batocera-es-swissknife --restart

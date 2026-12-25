@@ -1,0 +1,68 @@
+/* The same spec sheet as the console: black on white, one line weight, one highlight. */
+@font-face { font-family: Grotesk; font-weight: 400; src: url(fonts/HostGrotesk-Regular.ttf) }
+@font-face { font-family: Grotesk; font-weight: 600; src: url(fonts/HostGrotesk-SemiBold.ttf) }
+@font-face { font-family: Display; src: url(fonts/HostGrotesk-Display.ttf) }
+@font-face { font-family: Mono; src: url(fonts/GeistMono-Regular.ttf) }
+
+:root { --line: 2px solid #000; --highlight: #ffe500; color-scheme: light }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: #fff; color: #000; font: 400 16px/1.4 Grotesk, sans-serif }
+main { max-width: 880px; margin: 24px auto; border: var(--line) }
+h1 { margin: 0; font: 400 clamp(56px, 12vw, 104px)/.86 Display, sans-serif }
+h2 { margin: 0; padding: 14px 20px; font-size: 20px; font-weight: 600; border-bottom: var(--line) }
+.mono { font: 14px/1.4 Mono, monospace }
+ul, ol { list-style: none; margin: 0; padding: 0 }
+
+header { padding: 20px }
+#status { margin: 20px 0 0 }
+
+button { font: 600 15px Grotesk, sans-serif; padding: 7px 12px; border: var(--line); border-radius: 0; background: #fff; color: #000; cursor: pointer }
+button:hover:not(:disabled), button.strong { background: var(--highlight) }
+button:disabled { opacity: .3; cursor: default }
+:focus-visible { outline: 3px solid #000; outline-offset: 2px }
+
+#drop { display: block; padding: 40px 20px; border-block: var(--line); cursor: pointer }
+#drop:hover, #drop.over { background: var(--highlight) }
+#drop:focus-within { outline: 3px solid #000; outline-offset: -8px }
+#drop input { position: absolute; opacity: 0; width: 1px; height: 1px }
+#drop strong { display: block; font-size: 30px; font-weight: 600 }
+
+#queue li { position: relative; display: flex; gap: 16px; align-items: center; padding: 10px 20px; border-bottom: var(--line) }
+#queue li::before { content: ""; position: absolute; inset: 0; background: var(--highlight); transform: scaleX(var(--done, 0)); transform-origin: left; z-index: -1 }
+#queue li.failed::before { display: none }
+#queue .name { font-weight: 600; overflow-wrap: anywhere }
+#queue .says { flex: 1 }
+
+#empty { margin: 0; padding: 20px }
+section { border-bottom: var(--line) }
+.work { display: grid; grid-template-columns: 132px 1fr auto; gap: 20px; align-items: center; padding: 14px 20px }
+.work + .work { border-top: var(--line) }
+.work img { width: 132px; height: 88px; object-fit: contain; background: #000 }
+.work form { display: grid; grid-template-columns: 1fr 72px; gap: 8px 14px }
+.work label { font: 13px Mono, monospace }
+.work label:first-child { grid-column: 1 / -1 }
+.work input { display: block; width: 100%; padding: 3px 0; border: 0; border-bottom: var(--line); border-radius: 0; background: none; color: #000; font: 400 16px Grotesk, sans-serif }
+.work input[name=title] { font-size: 20px; font-weight: 600 }
+.work input:focus { outline: 0; background: var(--highlight) }
+.work input:invalid { border-bottom-style: dashed }
+.moves { display: flex; flex-direction: column; gap: 6px }
+
+.actions li { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 12px 20px }
+.actions li + li { border-top: var(--line) }
+.actions button { flex: none }
+footer { padding: 14px 20px }
+section + footer { margin-top: -2px; border-top: var(--line) }
+
+dialog { max-width: 440px; padding: 0; border: var(--line); border-radius: 0; color: #000 }
+dialog::backdrop { background: rgb(0 0 0 / .5) }
+dialog p { margin: 0; padding: 20px }
+.buttons { display: flex; justify-content: flex-end; gap: 10px; padding: 0 20px 20px }
+
+@media (max-width: 640px) {
+	main { margin: 8px }
+	.work { grid-template-columns: 88px 1fr }
+	.work img { width: 88px; height: 60px; align-self: start }
+	.moves { grid-column: 1 / -1; flex-direction: row }
+	.actions li { flex-direction: column; align-items: flex-start; gap: 8px }
+}

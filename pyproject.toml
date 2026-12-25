@@ -1,0 +1,18 @@
+# For the menu, `uv run console`. The other tools each list their own packages at the top.
+[project]
+name = "art-console"
+version = "0"
+requires-python = ">=3.11"
+dependencies = ["textual>=8,<9", "pyte>=0.8.2,<0.9"]
+
+[project.scripts]
+console = "console:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["tools/console.py", "tools/terminal_pane.py"]
+sources = ["tools"]
+dev-mode-dirs = ["tools"]

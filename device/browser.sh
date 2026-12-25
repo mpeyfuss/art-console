@@ -20,16 +20,13 @@ all | sound) need_browser ;;
 remove) ;;
 *) echo "Use: device/browser.sh [--to name] [sound | remove]" >&2; exit 2 ;;
 esac
-remote 'test -d /userdata/system' || {
-	echo "Can't reach a Batocera device at $HOST. Is it awake and on Wi-Fi?" >&2
-	exit 1
-}
+need_device
 
 if [[ $action == remove ]]; then
 	remote 'rm -rf --one-file-system /userdata/system/art-browser /userdata/roms/art-web /userdata/roms/art-live'
 	remote 'rm -f /userdata/system/configs/emulationstation/es_systems_artconsole_web.cfg /userdata/system/logs/art-browser.log'
 	remote batocera-es-swissknife --restart
-	echo "Removed the browser and the works that need it."
+	echo "Removed the browser and all HTML and SVG works."
 	exit
 fi
 
@@ -49,9 +46,9 @@ sync --delete "$stage/" "$HOST:$BROWSER/pages/"
 only=""
 if [[ $action == sound ]]; then
 	only=sound
-	echo "Testing sound. Turn the volume up: the device should play three high notes, then a low one, twice."
+	echo "Testing audio. Expected: three high notes and one low note, played twice."
 else
-	echo "Testing. Pages will open on the device for about a minute and a half; don't press anything."
+	echo "Running test pages on the console (90 seconds). Do not press any buttons."
 fi
 mkdir -p "$results"
 remote python3 - "$BROWSER/test" $only <"$ROOT/device/browser/check.py" | tee "$results/report.txt" || true
@@ -60,9 +57,9 @@ sync --delete --exclude "*.txt" "$HOST:$BROWSER/test/" "$results/" || true
 remote "cat /userdata/system/logs/art-browser.log 2>/dev/null || true" >"$results/menu.txt" || true
 remote "tr -d '\\0' </proc/device-tree/model; echo; uname -r; grep ' /userdata ' /proc/mounts; ls /dev/dri" >>"$results/report.txt" || true
 
-echo "Adding the Web row:"
+echo "Adding the Web system:"
 remote python3 - <"$ROOT/device/browser/list_pages.py"
 sync "$ROOT/systems/es_systems_artconsole_web.cfg" "$HOST:$configs/"
-echo "Restarting the menu"
+echo "Restarting EmulationStation"
 remote batocera-es-swissknife --restart
-echo "Saved the results to build/browser/test."
+echo "Results saved to build/browser/test."

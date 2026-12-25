@@ -32,6 +32,15 @@ echo "configured: $(batocera-settings-get-master system.suspendmode 2>/dev/null)
 tail -6 /userdata/system/logs/art-console-sleep.log 2>/dev/null
 tail -6 /userdata/system/logs/batocera-shutdown.log 2>/dev/null
 
+section "USB cable"
+cat /run/art-console-usb.log 2>/dev/null || echo "not set up"
+for u in /sys/class/udc/*; do [ -e "$u" ] && echo "$(basename "$u"): $(cat "$u/state")"; done
+for a in /sys/class/net/p2pusb*; do [ -e "$a" ] && ip addr show "$(basename "$a")"; done
+
+section "Owner's page"
+bash /userdata/system/services/art_console status 2>/dev/null || echo "not set up"
+tail -5 /userdata/system/logs/art-console-page.log 2>/dev/null
+
 section "Battery"
 for b in /sys/class/power_supply/*/capacity; do [ -e "$b" ] && echo "$b: $(cat "$b")%"; done
 

@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 if sys.platform != "darwin":
-    sys.exit("This one only works on a Mac.")
+    sys.exit("This script only runs on macOS.")
 
 import libdispatch
 import objc
@@ -88,30 +88,30 @@ async def main() -> None:
             break
         await asyncio.sleep(0.1)
     else:
-        sys.exit(f"Can't start: {STATES.get(out.state, 'Bluetooth never got ready')}.")
+        sys.exit(f"Could not start: {STATES.get(out.state, 'Bluetooth did not become ready')}.")
 
     async with BleakScanner(heard):
-        print("Ready. Open Shake hands on the console, near this Mac.", flush=True)
+        print("Broadcasting. Open Shake hands on the console, near this Mac.", flush=True)
         while True:
             now = time.monotonic()
             friend = shake.update(now)
             if friend:
-                print(f"Shook hands with {friend.name or 'someone with no name'}.", flush=True)
+                print(f"Handshake complete: {friend.name or 'unnamed player'}", flush=True)
             if shake.target != near:
                 near = shake.target
-                print(f"{shake.people[near].card.name or 'Someone'} is here." if near else "They're gone.", flush=True)
+                print(f"Found: {shake.people[near].card.name or 'unnamed player'}" if near else "Player out of range", flush=True)
             if not shake.wanted(now):
                 asked = None
             elif not shake.offering(now):
                 asked = asked or now
                 if now - asked > WAIT:
-                    print("They're holding out a hand. Taking it.", flush=True)
+                    print("Handshake requested. Accepting.", flush=True)
                     shake.press(now)
             if (peer := shake.peer(now)) != said:
                 said = peer
                 out.say(peer)
             if out.error:
-                sys.exit(f"macOS wouldn't broadcast: {out.error}")
+                sys.exit(f"Could not start broadcasting: {out.error}")
             await asyncio.sleep(0.03)
 
 

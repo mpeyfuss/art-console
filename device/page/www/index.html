@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Art Console</title>
+	<link rel="stylesheet" href="style.css">
+</head>
+<body>
+	<main>
+		<header>
+			<h1>Art Console</h1>
+			<p id="status" class="mono" role="status">Connecting</p>
+		</header>
+
+		<label id="drop">
+			<input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,video/webm,.m4v,.mkv">
+			<strong>Drop files here</strong>
+			<span>or click to browse. Images, GIFs and videos up to 10 minutes.</span>
+		</label>
+		<ul id="queue" aria-live="polite"></ul>
+
+		<section aria-labelledby="art-title">
+			<h2 id="art-title">Your art</h2>
+			<p id="empty" hidden>No art yet.</p>
+			<ol id="works"></ol>
+		</section>
+
+		<section id="software" aria-labelledby="software-title" hidden>
+			<h2 id="software-title">Software</h2>
+			<ul class="actions">
+				<li><span id="update-says" aria-live="polite"></span><button id="update-now" class="strong" hidden>Install update</button></li>
+				<li><span>Install an update file (.update)</span><button id="update-pick">Choose file</button><input id="update-file" type="file" accept=".update" hidden></li>
+			</ul>
+		</section>
+
+		<section aria-labelledby="clear-title">
+			<h2 id="clear-title">Reset</h2>
+			<ul class="actions">
+				<li><span>High scores in not xcopy</span><button data-reset="scores">Clear scores</button></li>
+				<li><span>All art on the console</span><button data-reset="art">Remove all art</button></li>
+				<li><span>Art, scores, Meet profile and friends, and saved Wi-Fi networks</span><button data-reset="everything">Reset everything</button></li>
+			</ul>
+		</section>
+		<footer id="versions" class="mono"></footer>
+	</main>
+
+	<dialog id="ask">
+		<form method="dialog">
+			<h2 id="ask-title"></h2>
+			<p id="ask-text"></p>
+			<div class="buttons">
+				<button value="no">Cancel</button>
+				<button value="yes" id="ask-yes" class="strong"></button>
+			</div>
+		</form>
+	</dialog>
+
+	<template id="work">
+		<li class="work">
+			<img alt="">
+			<form>
+				<label>Title <input name="title" maxlength="120" required></label>
+				<label>Artist <input name="artist" maxlength="120"></label>
+				<label>Year <input name="year" inputmode="numeric" pattern="[12][0-9]{3}" maxlength="4" title="Four digits, like 2024"></label>
+			</form>
+			<div class="moves">
+				<button class="up">Up</button>
+				<button class="down">Down</button>
+				<button class="remove">Remove</button>
+			</div>
+		</li>
+	</template>
+
+	<script src="ffmpeg/ffmpeg.js"></script>
+	<script src="app.js"></script>
+</body>
+</html>

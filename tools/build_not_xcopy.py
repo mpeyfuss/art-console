@@ -12,6 +12,7 @@ build/not-xcopy-sources/, and shrinks it for the 720x480 screen. The art isn't
 kept in git: XCOPY's is CC0, but the remixes belong to the artists who made them.
 """
 
+import hashlib
 import json
 import shutil
 import sys
@@ -127,6 +128,9 @@ def main() -> None:
     with ProcessPoolExecutor(4) as pool:
         built = list(pool.map(prepare, works))
     (data / "works.json").write_text(json.dumps(built, ensure_ascii=False), encoding="utf-8")
+    # For tools/release.py: updates only change the game on consoles that have these images. Commit it.
+    digest = hashlib.sha256((data / "works.json").read_bytes()).hexdigest()
+    (GAME / "images.sha256").write_text(digest + "\n")
     for font in FONTS:
         shutil.copy(ROOT / "theme" / "fonts" / f"{font}.ttf", data / "fonts")
     shutil.copy(GAME / "not xcopy.pygame", OUT)
