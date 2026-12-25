@@ -229,19 +229,19 @@ Owners install software updates from the owner page. The page checks this reposi
 
 An update contains everything `device/deploy.sh` installs, except the not xcopy images. It does not change the owner's art, scores, Meet profile or Wi-Fi networks. It does apply the menu settings in `device/settings.py` again. If the new version does not start, the console restores the previous one. If power is lost during installation, it continues at the next boot.
 
-Updates are built, signed and published by a GitHub Actions workflow, `.github/workflows/release.yml`. These commands start it from the last commit on `main`. They need the [GitHub CLI](https://cli.github.com), signed in.
+To release an update, tag a commit on `main` and push the tag:
 
 ```bash
-uv run tools/release.py test
+git tag -a v1.2.0 -m "What changed, for owners"
 ```
-
-This saves a signed file in `build/updates/`. Test it on your own console with **Install an update file**. Then publish it:
 
 ```bash
-uv run tools/release.py publish
+git push origin v1.2.0
 ```
 
-You can also run the workflow from the **Actions** tab on GitHub. Published updates are on the `updates` branch.
+`.github/workflows/release.yml` then builds and signs the update, creates a GitHub release with the `.update` file, and offers it to owners. The first line of the tag message is shown on the owner page.
+
+To test first, push a pre-release tag such as `v1.2.0-rc.1`. It creates a GitHub pre-release that owners are not offered. Download its `.update` file and install it on your own console with **Install an update file**. Then tag the same commit `v1.2.0`.
 
 After building not xcopy with new images, commit `games/not-xcopy/images.sha256`. Updates do not include the images, and the game is only updated on consoles that have the same ones.
 
@@ -256,11 +256,11 @@ uv run tools/release.py new-key
 ```
 
 2. Commit the public key and run `device/deploy.sh` for each console. A console deployed without it cannot install updates.
-3. On GitHub, open **Settings > Environments** and create an environment named `release`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`.
+3. On GitHub, open **Settings > Environments** and create an environment named `release`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add a **tag** rule, `v*`.
 4. Add two environment secrets: `UPDATE_KEY`, with the full contents of `update-key.pem`, and `UPDATE_KEY_PASSPHRASE`.
 5. Save the private key and passphrase in a password manager, then delete `update-key.pem` from your computer. GitHub cannot show a secret again. Without a backup, a lost key means running `device/deploy.sh` for every console.
 
-Anyone who can push to `main` can publish an update. To require approval for each run, add yourself under **Required reviewers** in the environment.
+Anyone who can push to the repository can publish an update. To require approval for each run, add yourself under **Required reviewers** in the environment.
 
 ## Change the theme
 

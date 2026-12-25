@@ -1,19 +1,12 @@
-# Builds and signs an update for consoles. tools/release.py starts this. The signing key is only in the
-# "release" environment, which only main can use.
+# Pushing a version tag builds and signs an update for consoles and attaches it to a GitHub release:
+#   v1.2.0         published to owners
+#   v1.2.0-rc.1    a pre-release, to test. Owners aren't offered it.
+# The signing key is only in the "release" environment, which only version tags can use.
 name: Release
-run-name: ${{ inputs.publish && 'Publish update' || 'Build test update' }}
 
 on:
-  workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish to owners. Otherwise this only builds a file to test.
-        type: boolean
-        default: false
-      notes:
-        description: Release notes, one line. Owners see them.
-        type: string
-        default: ""
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
 
 permissions: {}
 
@@ -25,27 +18,25 @@ jobs:
     timeout-minutes: 10
     environment: release
     permissions:
-      contents: write # to push to the updates branch
+      contents: write # to create the release, and push to the updates branch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to check that the tag is on main
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: 0.13.10
           enable-cache: false
       - name: Build and sign
-        run: uv run --locked --script tools/release.py ci
+        run: uv run --locked --script tools/release.py build "$GITHUB_REF_NAME"
         env:
           UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
           UPDATE_KEY_PASSPHRASE: ${{ secrets.UPDATE_KEY_PASSPHRASE }}
-          PUBLISH: ${{ inputs.publish }}
-          NOTES: ${{ inputs.notes }}
+      - name: Publish
+        run: uv run --locked --script tools/release.py publish "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: update
-          path: build/updates/*.update
-          if-no-files-found: error
-          retention-days: 30

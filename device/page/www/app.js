@@ -380,7 +380,8 @@ async function lookForUpdate(from) {
 		if (answer.status === 404) return updateSays("Up to date."); // none published yet
 		if (!answer.ok) throw new Error();
 		const found = await answer.json();
-		if (!(found.built > now.update.built)) return updateSays("Up to date.");
+		// The same commit can be a pre-release first, so its version is what's different.
+		if (found.version === now.software || !(found.built >= now.update.built)) return updateSays("Up to date.");
 		latest = found;
 		const failed = now.update.result;
 		if (failed && !failed.ok && failed.version === found.version) return updateSays(failed.problem, true);

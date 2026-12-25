@@ -3,18 +3,20 @@
 # requires-python = ">=3.12"
 # dependencies = ["cryptography>=44", "pillow>=11"]
 # ///
-"""Release updates that owners install from the owner page.
+"""Release updates that owners install from the owner page. To make one, push a version tag:
 
-    uv run tools/release.py test       # build a signed update to try on your own console
-    uv run tools/release.py publish    # build it again and publish it to owners
+    git tag -a v1.2.0 -m "What changed, for owners"
+    git push origin v1.2.0
 
-Both run on GitHub, in .github/workflows/release.yml, from the last commit on main. The signing key is a
-secret there, so no computer needs it. "uv run tools/release.py new-key" creates one, and the README says
-where to store it.
+.github/workflows/release.yml then runs the first two of these. Only "new-key" is for your computer.
 
-An update has everything device/deploy.sh sends except art and the not xcopy images. Published ones are
-on the "updates" branch, where the owner page looks for them. Consoles only install updates signed with
-the key that matches device/page/update.pub.
+    uv run tools/release.py build v1.2.0      # sign an update, with the key in UPDATE_KEY
+    uv run tools/release.py publish v1.2.0    # create the GitHub release, and offer it to owners
+    uv run tools/release.py new-key           # create the signing key
+
+An update has everything device/deploy.sh sends except art and the not xcopy images. Web pages aren't
+allowed to download files from GitHub releases, so the owner page gets its copy from the "updates"
+branch. Consoles only install updates signed with the key that matches device/page/update.pub.
 """
 
 import argparse
@@ -40,7 +42,6 @@ PUBLIC = ROOT / "device/page/update.pub"
 PRIVATE = Path(os.environ.get("ART_CONSOLE_KEY", Path.home() / ".config/art-console/update-key.pem"))
 OUT = ROOT / "build/updates"
 BRANCH = "updates"
-WORKFLOW = "release.yml"
 # Which not xcopy images consoles have. tools/build_not_xcopy.py writes it.
 IMAGES = ROOT / "games/not-xcopy/images.sha256"
 # Every console was set up with this version of the video converter. It's 33 MB, so updates leave it out
@@ -61,16 +62,6 @@ def git(*args: str, **options) -> str:
     return subprocess.run(
         ["git", "-C", ROOT, *args], check=True, stdout=subprocess.PIPE, text=True, **options
     ).stdout.strip()
-
-
-def gh(*args: str, check: bool = True, **options) -> str:
-    try:
-        done = subprocess.run(["gh", *args], cwd=ROOT, stdout=subprocess.PIPE, text=True, check=False, **options)
-    except FileNotFoundError:
-        sys.exit("This needs the GitHub CLI. Run: brew install gh && gh auth login")
-    if check and done.returncode:
-        sys.exit("GitHub did not accept that. See the error above.")
-    return done.stdout.strip()
 
 
 def new_key() -> None:
@@ -116,42 +107,16 @@ def load_key(pem: bytes, phrase: str) -> Ed25519PrivateKey:
     return key
 
 
-def start(publish: bool, notes: str | None) -> None:
-    """Run the workflow on GitHub, wait for it, and get the file it made."""
-    if git("status", "--porcelain"):
-        sys.exit("There are uncommitted changes. Commit and push them first.")
-    git("fetch", "-q", "origin", "main")
-    if git("rev-parse", "HEAD") != git("rev-parse", "FETCH_HEAD"):
-        sys.exit("The current commit is not the latest one on main at GitHub. Push or pull first.")
-    version = git("log", "-1", "--abbrev=7", "--format=%cs %h")
-    if publish:
-        if notes is None:
-            notes = input("Release notes, one line (shown to owners): ")
-        print(f"\nVersion: {version}\nNotes: {notes.strip() or '(none)'}")
-        if input("Publish this to owners? [y/N] ").strip().lower() != "y":
-            sys.exit("Canceled.")
-    answer = gh(
-        "workflow", "run", WORKFLOW, "--ref", "main", "-f", f"publish={str(publish).lower()}", "-f", f"notes={notes or ''}"
-    )  # fmt: skip
-    run = re.search(r"/actions/runs/(\d+)", answer)
-    if not run:
-        return print("Started. Follow it on GitHub, under Actions.")
-    print(f"Running on GitHub: {answer.split()[-1]}")
-    if subprocess.run(["gh", "run", "watch", run[1], "--exit-status", "--compact"], cwd=ROOT, check=False).returncode:
-        sys.exit(f"The release failed. See why: gh run view {run[1]} --log-failed")
-    OUT.mkdir(parents=True, exist_ok=True)
-    name = file_name(version)
-    (OUT / name).unlink(missing_ok=True)
-    gh("run", "download", run[1], "--name", "update", "--dir", str(OUT))
-    print(f"\nSaved build/updates/{name}")
-    if publish:
-        print("Published. Owners see it the next time they open the owner page. GitHub can take 5 minutes to refresh.")
-    else:
-        print("Not published. To test it, open the owner page and choose Install an update file.")
+def parse(tag: str) -> tuple[str, bool]:
+    """The version in a tag, and whether it's a pre-release."""
+    match = re.fullmatch(r"v(\d+\.\d+\.\d+)(-[0-9A-Za-z.-]+)?", tag)
+    if not match:
+        sys.exit(f"{tag} is not a version tag. Use v1.2.0, or v1.2.0-rc.1 for a pre-release.")
+    return tag[1:], bool(match[2])
 
 
-def file_name(version: str) -> str:
-    return f"art-console-{version.replace(' ', '-')}.update"
+def order(version: str) -> list[int]:
+    return [int(part) for part in version.split("-")[0].split(".")]
 
 
 def collect(version: str, built: int) -> tuple[dict[str, Path | bytes], dict]:
@@ -247,7 +212,7 @@ def published() -> tuple[str, dict]:
     return commit, json.loads(git("show", f"{commit}:latest.json"))
 
 
-def publish(parent: str, name: str, update: bytes, latest: dict) -> None:
+def push(parent: str, latest: dict, update: bytes) -> None:
     """Add a commit to the updates branch, without touching the working folder."""
 
     def blob(data: bytes) -> str:
@@ -256,60 +221,91 @@ def publish(parent: str, name: str, update: bytes, latest: dict) -> None:
         )
         return done.stdout.decode().strip()
 
-    entries = {"latest.json": json.dumps(latest, indent=1).encode() + b"\n", name: update}
+    entries = {"latest.json": json.dumps(latest, indent=1).encode() + b"\n", latest["file"]: update}
     tree = git("mktree", input="".join(f"100644 blob {blob(data)}\t{file}\n" for file, data in entries.items()))
     commit = git("commit-tree", tree, *(["-p", parent] if parent else []), "-m", f"Update {latest['version']}")
     git("push", "-q", "origin", f"{commit}:refs/heads/{BRANCH}")
 
 
-def ci() -> None:
-    """What the workflow runs: build, sign, and publish if asked to."""
+def build(tag: str) -> None:
+    """Make the signed update, and what the owner page has to know about it."""
+    version, prerelease = parse(tag)
     pem, phrase = os.environ.get("UPDATE_KEY", ""), os.environ.get("UPDATE_KEY_PASSPHRASE", "")
     if not pem or not phrase:
         sys.exit("UPDATE_KEY and UPDATE_KEY_PASSPHRASE are not set in the release environment. See the README.")
-    if git("status", "--porcelain"):
-        sys.exit("There are uncommitted changes.")
-    version, built = git("log", "-1", "--abbrev=7", "--format=%cs %h%n%ct").split("\n")
-    parent, before = published()
-    if before and int(built) <= before["built"]:
-        sys.exit(f"{before['version']} is already published. Commit something newer first.")
+    # The checkout doesn't always have the tag's own message.
+    git(
+        "fetch",
+        "-q",
+        "--force",
+        "origin",
+        f"refs/tags/{tag}:refs/tags/{tag}",
+        "+refs/heads/main:refs/remotes/origin/main",
+    )
+    commit = git("rev-parse", f"{tag}^{{commit}}")
+    if git("rev-parse", "HEAD") != commit or git("status", "--porcelain"):
+        sys.exit(f"This is not a clean checkout of {tag}.")
+    if git("merge-base", commit, "origin/main") != commit:
+        sys.exit(f"{tag} is not on main. Merge it first, then tag it again.")
+    built = int(git("log", "-1", "--format=%ct"))
+    _, before = published()
+    if before and not prerelease and before["version"] != version:
+        newer = order(version) > order(before["version"]) and built >= before["built"]
+        if not newer:
+            sys.exit(f"{before['version']} is already published, and {version} is not newer.")
     server = page_server()
     key = load_key(pem.encode(), phrase)
-    files, manifest = collect(version, int(built))
+    files, manifest = collect(version, built)
     update = sign(key, pack(files, manifest), server.MAGIC)
     if len(update) > server.BIGGEST_UPDATE:
         sys.exit(f"The update is {len(update) / 1e6:.0f} MB. Consoles accept {server.BIGGEST_UPDATE / 1e6:.0f} MB.")
     images = IMAGES.read_text().strip()
-    if before and before.get("images") != images:
+    if before and before["images"] != images:
         print("The not xcopy images changed. Updates do not include them, so consoles keep the current game.")
-    name = file_name(version)
+    # The first line of the tag's message is for owners. A tag without one only has the commit's.
+    annotated = git("cat-file", "-t", f"refs/tags/{tag}") == "tag"
+    notes = git("for-each-ref", "--format=%(contents:subject)", f"refs/tags/{tag}")[:300] if annotated else ""
+    name = f"art-console-{version}.update"
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / name).write_bytes(update)
+    latest = {"version": version, "built": built, "file": name, "size": len(update), "notes": notes, "images": images}
+    (OUT / "latest.json").write_text(json.dumps(latest, indent=1) + "\n")
     print(f"Built {name} ({len(update) / 1e6:.1f} MB)")
-    if os.environ.get("PUBLISH") != "true":
-        return print("Not published.")
-    notes = " ".join(os.environ.get("NOTES", "").split())[:300]
-    latest = {
-        "version": version,
-        "built": int(built),
-        "file": name,
-        "size": len(update),
-        "notes": notes,
-        "images": images,
-    }
-    publish(parent, name, update, latest)
-    print(f"Published {version}. It replaces {before.get('version', 'nothing')}.")
+
+
+def publish(tag: str) -> None:
+    """Create the GitHub release and, unless it's a pre-release, offer it to owners."""
+    version, prerelease = parse(tag)
+    latest = json.loads((OUT / "latest.json").read_text())
+    if latest["version"] != version:
+        sys.exit(f"The last build was {latest['version']}.")
+    file = OUT / latest["file"]
+    # It exists already if it was made on GitHub's own page, or if this is running again.
+    if subprocess.run(["gh", "release", "view", tag], cwd=ROOT, capture_output=True, check=False).returncode:
+        command = ["create", tag, file, "--verify-tag", "--title", version, "--notes-from-tag"]
+        command += ["--prerelease"] if prerelease else []
+    else:
+        command = ["upload", tag, file, "--clobber"]
+    subprocess.run(["gh", "release", *command], cwd=ROOT, check=True)
+    if prerelease:
+        return print(f"{version} is a pre-release, so owners are not offered it.")
+    parent, before = published()
+    if before.get("version") == version:
+        return print(f"{version} was already offered to owners.")
+    push(parent, latest, file.read_bytes())
+    print(f"Owners are now offered {version}. Before, it was {before.get('version', 'nothing')}.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("do", choices=["test", "publish", "new-key", "ci"])
-    parser.add_argument("--notes", help="what changed, in one line")
+    commands = parser.add_subparsers(dest="do", required=True)
+    for name in ("build", "publish"):
+        commands.add_parser(name, help="run by the release workflow").add_argument("tag")
+    commands.add_parser("new-key", help="create the signing key")
     args = parser.parse_args()
-    if args.do in ("test", "publish"):
-        start(args.do == "publish", args.notes)
-    else:
-        {"new-key": new_key, "ci": ci}[args.do]()
+    if args.do == "new-key":
+        return new_key()
+    {"build": build, "publish": publish}[args.do](args.tag)
 
 
 if __name__ == "__main__":

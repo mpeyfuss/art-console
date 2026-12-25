@@ -86,11 +86,11 @@ The source is in `device/page/`. It is installed in `/userdata/system/art-consol
 
 ## Updates
 
-A GitHub Actions workflow builds and signs each update with `tools/release.py`. The owner page downloads it and sends it to the console, where `device/page/server.py` verifies it and `device/update/install.py` installs it.
+Pushing a version tag starts a GitHub Actions workflow that builds and signs an update with `tools/release.py` and creates a GitHub release. The owner page downloads it and sends it to the console, where `device/page/server.py` verifies it and `device/update/install.py` installs it.
 
 - **Signature:** Ed25519. Each console has the public key. The page has no password and the download comes from the internet, so the signature is the only thing that makes an update trusted. Older versions are refused.
-- **Private key:** a secret in the repository's `release` environment, which only runs on `main` can read. The workflow pins its actions and Python packages, because they run next to the key.
-- **Hosting:** the `updates` branch of the GitHub repository, read through `raw.githubusercontent.com`. GitHub release downloads do not allow requests from other web pages. Opening the page sends one request to GitHub from the owner's computer.
+- **Private key:** a secret in the repository's `release` environment, which only version tags can use. The workflow pins its actions and Python packages, because they run next to the key.
+- **Hosting:** each update is on its GitHub release, and the newest one is also on the `updates` branch, which the owner page reads through `raw.githubusercontent.com`. GitHub does not let other web pages download release files, so the page needs that copy. Opening the page sends one request to GitHub from the owner's computer.
 - **Installer:** each update includes its own, so later updates can change how installation works. Files are replaced one at a time and the old ones are kept until the new page answers. Every step can be repeated, so an interrupted installation continues at the next boot.
 - **Limits of the rollback:** it covers a page that does not start. It does not detect a broken theme or game, or a USB script that fails at the next boot. Test every update on a console before publishing it.
 - **Not included:** the not xcopy images (149 MB, and not in this repository) and the video converter (33 MB, included only when its version changes). A console with different not xcopy images keeps its current version of the game.

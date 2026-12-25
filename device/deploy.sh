@@ -98,10 +98,12 @@ for part in "${parts[@]}"; do
 	page)
 		# What the owner opens at http://10.10.10.10. It also keeps Art on the home screen when there's no art.
 		app=/userdata/system/art-console
-		changes="$(git -C "$ROOT" status --porcelain 2>/dev/null || true)" # a + marks unsaved work
+		# The version, like 1.2.0, or 1.2.0-3-g4c43eda for the third commit after it. A + marks unsaved work.
 		# The second line is when it was made. The page compares updates with it (tools/release.py).
+		changes="$(git -C "$ROOT" status --porcelain 2>/dev/null || true)"
+		version="$(git -C "$ROOT" describe --tags --match 'v[0-9]*' 2>/dev/null || git -C "$ROOT" log -1 --format='%cs %h' 2>/dev/null || date +%F)"
 		{
-			echo "$(git -C "$ROOT" log -1 --format='%cs %h' 2>/dev/null || date +%F)${changes:++}"
+			echo "${version#v}${changes:++}"
 			git -C "$ROOT" log -1 --format=%ct 2>/dev/null || date +%s
 		} >"$ROOT/build/page/version"
 		remote mkdir -p "$app" /userdata/system/services /userdata/system/logs

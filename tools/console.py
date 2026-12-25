@@ -121,19 +121,9 @@ GROUPS: dict[str, list[Task]] = {
     ],
     "Release": [
         Task(
-            "Build test update",
-            "Builds and signs an update on GitHub from the last commit on main, and saves it in build/updates. Install it "
-            "from the owner page to test it. Does not publish it.",
-            ["tools/release.py test"],
-        ),
-        Task(
-            "Publish update",
-            "Builds the update on GitHub and publishes it to owners. Asks for release notes and confirmation first.",
-            ["tools/release.py publish"],
-        ),
-        Task(
             "Create signing key",
-            "Creates the key that signs updates. Do this once. The README explains where to store it.",
+            "Creates the key that signs updates. Do this once. The README explains where to store it.\n\n"
+            "To release an update, push a version tag, such as v1.2.0.",
             ["tools/release.py new-key"],
         ),
     ],

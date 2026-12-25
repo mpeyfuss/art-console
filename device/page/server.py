@@ -9,6 +9,7 @@ that computer can use it: nothing is served to Wi-Fi. The page converts pictures
 browser (www/app.js), so all this does is keep the files and the lists EmulationStation reads.
 """
 
+import fcntl
 import io
 import json
 import os
@@ -365,9 +366,22 @@ class Updates:
             "from": UPDATES,
             "built": self.built(),
             "biggest": BIGGEST_UPDATE,
-            "installing": (self.folder / "ready").exists(),
+            "installing": self.installing(),
             "result": result,
         }
+
+    def installing(self) -> bool:
+        """Until the installer has cleaned up after itself. It holds the lock while it runs."""
+        if (self.folder / "ready").exists():
+            return True
+        try:
+            with (self.folder / "lock").open() as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True
+        return False
 
     def built(self) -> int:
         """When the installed version was made. The second line of the version file."""
@@ -407,7 +421,7 @@ class Updates:
                 manifest = json.load(tar.extractfile("manifest.json"))
                 if manifest["format"] != 1:
                     raise Problem("This update needs a newer version first.")
-                if manifest["built"] == self.built():
+                if manifest["version"] == first_line(HERE / "version"):
                     raise Problem("This version is already installed.")
                 if manifest["built"] < self.built():
                     raise Problem("This update is older than the installed version.")
@@ -576,7 +590,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.updates.lock.acquire(blocking=False):
             raise Problem("An update is already being installed.")
         try:
-            if (self.updates.folder / "ready").exists():
+            if self.updates.installing():
                 raise Problem("An update is already being installed.")
             if self.menu.busy():
                 raise Problem("Close the game or artwork open on the console, then try again.")
