@@ -326,7 +326,7 @@ def reset(library: Library, menu: Menu, what: str) -> None:
         raise Problem("Close the game or video open on the console, then try again.")
     saves = library.userdata / "saves" / "pygame"
     if what in ("scores", "everything"):
-        (saves / "not-xcopy.save.json").unlink(missing_ok=True)
+        (saves / "name-that-xcopy.save.json").unlink(missing_ok=True)
     if what in ("art", "everything"):
         library.remove([work_id for work_id, _ in library.entries()])
     if what == "everything":

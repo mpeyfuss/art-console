@@ -1,4 +1,4 @@
-"""not xcopy: is this picture by XCOPY, or a remix by another artist?
+"""name that xcopy: which of two titles does this picture have?
 
 Each picture starts as a close-up and pulls back twice. A right answer is worth
 3 points at the closest view, then 2, then 1. There are three modes:
@@ -8,8 +8,8 @@ Hard     Ten pictures, closer up and never whole. Running out of time is a miss.
 Streak   Pictures until the first miss. After ten, the views are Hard's.
 
 The console turns the buttons into key presses (keys.py in art-console-os), so
-the same keys work on a computer. Art, fonts and credits are in the not-xcopy
-folder beside this file; tools/build_not_xcopy.py makes it.
+the same keys work on a computer. Art and fonts are in the name-that-xcopy
+folder beside this file; tools/build_name_that_xcopy.py makes it.
 """
 
 import json
@@ -23,24 +23,27 @@ from typing import NamedTuple
 
 import pygame
 
-DATA = Path(__file__).resolve().parent / "not-xcopy"
+DATA = Path(__file__).resolve().parent / "name-that-xcopy"
 SAVES = Path("/userdata/saves/pygame")
-SAVE = (SAVES if Path("/userdata/saves").is_dir() else DATA.parent) / "not-xcopy.save.json"
+SAVE = (SAVES if Path("/userdata/saves").is_dir() else DATA.parent) / "name-that-xcopy.save.json"
 
 SIZE = (720, 480)
 PAPER, INK, HIGHLIGHT = (255, 255, 255), (0, 0, 0), (255, 229, 0)
 SHEET = pygame.Rect(8, 8, 704, 464)
-STAGE = pygame.Rect(10, 10, 700, 400)  # where the picture goes
 BAR = pygame.Rect(10, 412, 700, 58)
 # Two column lines run through every screen, so the bar lines up with what's above it.
 LEFT, RIGHT = 264, 454
+# While guessing, the titles need more room: a strip for the time, then a title on each side.
+VIEW = pygame.Rect(10, 10, 700, 360)
+STRIP = pygame.Rect(10, 372, 700, 32)
+ANSWERS = [pygame.Rect(10, 406, 349, 64), pygame.Rect(361, 406, 349, 64)]
 CELLS = [pygame.Rect(10, 412, 254, 58), pygame.Rect(266, 412, 188, 58), pygame.Rect(456, 412, 254, 58)]
 
 ROUNDS = 10
 # Crop, seconds, points. Without seconds, the view waits for an answer.
-CLASSIC_VIEWS = [(0.45, 4.0, 3), (0.75, 4.0, 2), (1.0, None, 1)]
-HARD_VIEWS = [(0.22, 3.0, 3), (0.32, 3.0, 2), (0.45, 3.0, 1)]
-STREAK_VIEWS = [(0.45, 4.0, 3), (0.75, 4.0, 2), (1.0, 5.0, 1)]
+CLASSIC_VIEWS = [(0.45, 5.0, 3), (0.75, 4.0, 2), (1.0, None, 1)]
+HARD_VIEWS = [(0.22, 4.0, 3), (0.32, 3.0, 2), (0.45, 3.0, 1)]
+STREAK_VIEWS = [(0.45, 5.0, 3), (0.75, 4.0, 2), (1.0, 5.0, 1)]
 
 
 class Mode(NamedTuple):
@@ -48,7 +51,7 @@ class Mode(NamedTuple):
     name: str
     line: str
     views: list
-    levels: list  # how hard each picture is; the last one repeats
+    levels: list  # how hard each title is to guess; the last one repeats
     endless: bool = False
 
 
@@ -77,22 +80,22 @@ MODES = [
     ),
 ]
 
-YES_KEYS = {pygame.K_y, pygame.K_LEFT, pygame.K_l, pygame.K_m}  # Y, left, L1, L2
-NO_KEYS = {pygame.K_a, pygame.K_RIGHT, pygame.K_r, pygame.K_s}  # A, right, R1, R2
+LEFT_KEYS = {pygame.K_y, pygame.K_LEFT, pygame.K_l, pygame.K_m}  # Y, left, L1, L2
+RIGHT_KEYS = {pygame.K_a, pygame.K_RIGHT, pygame.K_r, pygame.K_s}  # A, right, R1, R2
 GO_KEYS = {pygame.K_a, pygame.K_RETURN}
 PAUSE_KEYS = {pygame.K_b, pygame.K_RETURN, pygame.K_ESCAPE}
 
 RANKS = [
     (10, "XCOPY, is that you?", "Nobody else gets ten."),
     (8, "Certified eye", "Hard to fool."),
-    (6, "Right-click connoisseur", "You know the hand."),
+    (6, "Right-click connoisseur", "You know the work."),
     (4, "Coin flip", "A coin does this well."),
-    (0, "Save As guy", "Nearly all of them got you."),
+    (0, "Save As guy", "At least the pictures were nice."),
 ]
 STREAK_RANKS = [
     (25, "XCOPY, is that you?", "Nobody else gets this far."),
     (15, "Certified eye", "Hard to fool."),
-    (8, "Right-click connoisseur", "You know the hand."),
+    (8, "Right-click connoisseur", "You know the work."),
     (3, "Coin flip", "A coin does this now and then."),
     (0, "Save As guy", "That one got you early."),
 ]
@@ -105,14 +108,15 @@ def rank_for(right, ranks=RANKS):
 # ---------------------------------------------------------------- choosing
 
 
-def family(work):
-    """Works that would give each other away: a remix and what it's a remix of."""
-    return work.get("after_id") or work.get("after") or work["id"]
+class Question(NamedTuple):
+    work: dict
+    titles: tuple  # left and right
+    side: int  # of the right one
 
 
-def pick_one(works, answer, level, families, seen, rng):
+def pick_work(works, level, used, seen, rng):
     """The work nearest this level, longest unseen first. None if there are none left."""
-    pool = [w for w in works if w["xcopy"] == answer and w.get("level") and family(w) not in families]
+    pool = [w for w in works if w["id"] not in used]
     if not pool:
         return None
     nearest = min(abs(w["level"] - level) for w in pool)
@@ -121,39 +125,22 @@ def pick_one(works, answer, level, families, seen, rng):
     return rng.choice([w for w in pool if seen.get(w["id"], 0) == oldest])
 
 
-def pick_round(works, seen, levels, rng=random):
-    """Ten works, easy to hard, four to six by XCOPY."""
-    yes = rng.choice([4, 5, 5, 6])
-    while True:
-        answers = [True] * yes + [False] * (ROUNDS - yes)
-        rng.shuffle(answers)
-        if all(len(set(answers[i : i + 4])) > 1 for i in range(ROUNDS - 3)):
-            break
-    chosen, families = [], set()
-    for answer, level in zip(answers, levels):
-        work = pick_one(works, answer, level, families, seen, rng)
-        chosen.append(work)
-        families.add(family(work))
-    return chosen
-
-
-def pick_next(works, queue, seen, levels, rng=random):
-    """One more work for a streak, or None when every work has been used."""
-    level = levels[min(len(queue), len(levels) - 1)]
-    used = {w["id"] for w in queue}
-    unused = [w for w in works if w["id"] not in used]
-    # There are fewer families than works, so one can return after a while.
-    families = {family(w) for w in queue[-ROUNDS:]}
-    last = [w["xcopy"] for w in queue[-3:]]
-    answer = rng.random() < 0.5
-    if len(last) == 3 and len(set(last)) == 1:
-        answer = not last[0]
-    for avoid in (families, set()):
-        for says in (answer, not answer):
-            work = pick_one(unused, says, level, avoid, seen, rng)
-            if work:
-                return work
-    return None
+def pick_question(works, asked, levels, seen, rng=random):
+    """The next question, or None when every work has been used."""
+    level = levels[min(len(asked), len(levels) - 1)]
+    used = {q.work["id"] for q in asked}
+    work = pick_work(works, level, used, seen, rng)
+    if not work:
+        return None
+    # A title that was right a moment ago can be ruled out, so use the other one if there is one.
+    other = rng.choice([o for o in work["others"] if o not in used] or work["others"])
+    wrong = next(w["title"] for w in works if w["id"] == other)
+    side = rng.randrange(2)
+    last = {q.side for q in asked[-3:]}
+    if len(asked) >= 3 and len(last) == 1:
+        side = 1 - last.pop()
+    titles = (work["title"], wrong) if side == 0 else (wrong, work["title"])
+    return Question(work, titles, side)
 
 
 # ---------------------------------------------------------------- pictures
@@ -308,9 +295,23 @@ class Type:
         if key not in self.cache:
             if len(self.cache) > 300:
                 self.cache.clear()
-            font = self.font(face, px)
-            self.cache[key] = font.render(text, True, color)
+            self.cache[key] = self.draw(text, self.font(face, px), color)
         return self.cache[key]
+
+    @staticmethod
+    def draw(text, font, color):
+        """The font has no Greek, and one title has a \u039e: an E with its stem taken out."""
+        img = font.render(text.replace("\u039e", "E"), True, color)
+        for i, letter in enumerate(text):
+            if letter == "\u039e":
+                left = font.size(text[:i])[0]
+                bars = font.render("E", True, color)
+                shape = bars.get_bounding_rect()
+                img.fill((0, 0, 0, 0), (left, 0, font.size("E")[0], img.get_height()))
+                thick = max(2, round(shape.h * 0.17))
+                for y in (shape.top, shape.centery - thick // 2, shape.bottom - thick):
+                    img.fill(color, (left + shape.x, y, shape.w, thick))
+        return img
 
     def fit(self, text, face, px, width):
         font = self.font(face, px)
@@ -335,6 +336,16 @@ class Type:
         return [self.fit(l, face, px, width) for l in out]
 
 
+    def largest(self, text, face, sizes, width, lines):
+        """The first of these sizes that the text fits at, and its lines."""
+        for px in sizes:
+            out = self.wrap(text, face, px, width, 99)
+            # One word that's too long is cut, so it isn't the same text anymore.
+            if len(out) <= lines and " ".join(out) == " ".join(text.split()):
+                return px, out
+        return sizes[-1], self.wrap(text, face, sizes[-1], width, lines)
+
+
 # ---------------------------------------------------------------- game
 
 
@@ -344,16 +355,11 @@ class Game:
         self.type, self.sounds, self.loader = Type(), Sounds(), Loader()
         self.buttons = {}
         self.works = json.loads((DATA / "works.json").read_text(encoding="utf-8"))
-        self.by_id = {w["id"]: w for w in self.works}
         self.save = {"games": 0, "bests": {}, "mode": MODES[0].id, "motion": True, "seen": {}}
         try:
             self.save.update(json.loads(SAVE.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             pass
-        # Saves from before there were modes have one best, for what is now Classic.
-        old = (self.save.pop("best", 0), self.save.pop("best_points", 0))
-        if self.save["games"] and not self.save["bests"]:
-            self.save["bests"][MODES[0].id] = old
         self.mode = next((m for m in MODES if m.id == self.save["mode"]), MODES[0])
         self.running, self.paused = True, False
         self.go("title")
@@ -375,28 +381,26 @@ class Game:
     def start(self):
         self.save["mode"] = self.mode.id
         self.old_best = self.best
-        self.queue = [] if self.mode.endless else pick_round(self.works, self.save["seen"], self.mode.levels, self.rng)
-        self.results = []  # (work, right, points)
+        self.asked = []
+        self.results = []  # (work, right, points, the title they chose)
         self.next_round()
 
     def next_round(self):
         n = len(self.results)
-        if self.mode.endless:
-            while len(self.queue) < n + 2:
-                work = pick_next(self.works, self.queue, self.save["seen"], self.mode.levels, self.rng)
-                if not work:
-                    break
-                self.queue.append(work)
+        wanted = n + 2 if self.mode.endless else min(n + 2, ROUNDS)
+        while len(self.asked) < wanted:
+            question = pick_question(self.works, self.asked, self.mode.levels, self.save["seen"], self.rng)
+            if not question:
+                break
+            self.asked.append(question)
         if self.over:
             return self.finish()
-        work = self.queue[n]
-        upcoming = self.queue[n + 1] if n + 1 < len(self.queue) else None
-        source = self.by_id.get(work.get("after_id"))
-        self.loader.keep([work, upcoming, source])
+        self.question = self.asked[n]
+        work = self.question.work
+        upcoming = self.asked[n + 1].work if n + 1 < len(self.asked) else None
+        self.loader.keep([work, upcoming])
         self.picture = self.loader.get(work)
         self.loader.ask(upcoming)
-        self.loader.ask(source)
-        self.source, self.show_source = source, False
         self.views = HARD_VIEWS if self.mode.endless and n >= ROUNDS else self.mode.views
         self.view, self.view_t = 0, 0.0
         self.go("round")
@@ -404,7 +408,7 @@ class Game:
     @property
     def over(self):
         missed = self.mode.endless and self.results and not self.results[-1][1]
-        return missed or len(self.results) == len(self.queue)
+        return missed or len(self.results) == len(self.asked)
 
     @property
     def right(self):
@@ -428,17 +432,17 @@ class Game:
         if self.score > (self.best or (0, 0)):
             self.save["bests"][self.mode.id] = self.score
 
-    def answer(self, says_xcopy):
-        """says_xcopy is None when time runs out, which is always a miss."""
-        work = self.picture.work
-        right = says_xcopy == work["xcopy"]
+    def answer(self, side):
+        """side is None when time runs out, which is always a miss."""
+        work = self.question.work
+        right = side == self.question.side
         points = self.views[self.view][2] if right else 0
-        self.results.append((work, right, points))
+        self.results.append((work, right, points, None if side is None else self.question.titles[side]))
         self.save["seen"][work["id"]] = self.save["games"] + 1
         if self.mode.endless and right:
             self.keep_best()  # so quitting doesn't lose it
             self.store()
-        self.late = says_xcopy is None
+        self.late = side is None
         self.sounds.play("right" if right else "wrong")
         self.go("reveal")
 
@@ -449,7 +453,7 @@ class Game:
         self.store()
         self.loader.keep([])
         self.shown = self.results[-ROUNDS:]  # a streak can be longer than the screen has room for
-        self.thumbs = [self.thumb(w) for w, _, _ in self.shown]
+        self.thumbs = [self.thumb(r[0]) for r in self.shown]
         self.cursor = len(self.shown) - 1 if self.mode.endless else 0
         self.sounds.play("end")
         self.go("end")
@@ -490,18 +494,16 @@ class Game:
             self.running = False
 
     def press_round(self, key):
-        if key in YES_KEYS:
-            self.answer(True)
-        elif key in NO_KEYS:
-            self.answer(False)
+        if key in LEFT_KEYS:
+            self.answer(0)
+        elif key in RIGHT_KEYS:
+            self.answer(1)
         elif key in PAUSE_KEYS:
             self.paused = True
 
     def press_reveal(self, key):
         if key == pygame.K_a or key == pygame.K_RIGHT:
             self.next_round()
-        elif key == pygame.K_x and self.source:
-            self.show_source = not self.show_source
         elif key in PAUSE_KEYS:
             self.paused = True
 
@@ -576,12 +578,14 @@ class Game:
         return self.t * 1000 if self.save["motion"] else 0
 
     def draw_title(self):
-        # "not" comes and goes, because that's the question.
+        self.text("name that", "display", 88, (22, 22))
+        # The name comes and goes, because that's the question.
         if not self.save["motion"] or self.t % 3.2 < 2.2:
-            self.text("not", "display", 128, (22, 0))
-        self.text("xcopy", "display", 128, (22, 92))
+            self.text("xcopy", "display", 128, (22, 92))
+        else:
+            pygame.draw.rect(self.screen, HIGHLIGHT, (24, 132, 340, 92))
         self.rule((RIGHT, 8), (RIGHT + 2, 262))
-        about = "Which pictures are by XCOPY, and which are other artists' remixes?"
+        about = "Every picture is by XCOPY. Which of the two titles is its own?"
         for n, part in enumerate(self.type.wrap(about, "regular", 21, 232, 4)):
             self.text(part, "regular", 21, (RIGHT + 14, 20 + n * 26))
         self.rule((RIGHT, 166), (712, 168))
@@ -609,27 +613,36 @@ class Game:
 
     def draw_round(self):
         zoom, hold, points = self.views[self.view]
-        self.picture.draw(self.screen, STAGE, self.art_ms, zoom)
-        self.bar(("Y", "xcopy"), ("A", "not xcopy"))
-        cell = CELLS[1]
+        self.picture.draw(self.screen, VIEW, self.art_ms, zoom)
+        self.rule((8, 370), (712, 372))
+        self.rule((8, 404), (712, 406))
+        self.rule((359, 404), (361, 472))
         if hold:  # time left at this many points
             left = 1 - self.view_t / hold
-            pygame.draw.rect(self.screen, HIGHLIGHT, (cell.x, cell.y, round(cell.w * left), cell.h))
+            pygame.draw.rect(self.screen, HIGHLIGHT, (STRIP.x, STRIP.y, round(STRIP.w * left), STRIP.h))
         if self.mode.endless:
-            self.text(f"{self.right} in a row", "mono", 18, cell.center, anchor="center")
-            return
-        self.text(f"{len(self.results) + 1}/{ROUNDS}", "mono", 18, (cell.x + 14, cell.centery), anchor="midleft")
-        self.text(f"+{points}", "bold", 30, (cell.right - 14, cell.centery), anchor="midright")
+            self.text(f"{self.right} in a row", "mono", 18, (22, STRIP.centery), anchor="midleft")
+        else:
+            self.text(f"{len(self.results) + 1}/{ROUNDS}", "mono", 18, (22, STRIP.centery), anchor="midleft")
+            self.text(f"+{points}", "bold", 24, (698, STRIP.centery), anchor="midright")
+        for side, box in enumerate(ANSWERS):
+            self.button("YA"[side], (36 if side == 0 else 684, box.centery))
+            self.draw_answer(self.question.titles[side], box, side)
+
+    def draw_answer(self, title, box, side):
+        px, lines = self.type.largest(title, "bold", (26, 24, 22), box.w - 66, 1)
+        if len(lines) > 1 or lines[0] != title:
+            px, lines = self.type.largest(title, "bold", (24, 22, 20, 18), box.w - 66, 2)
+        step = round(px * 1.12)
+        y = box.centery - step * (len(lines) - 1) / 2
+        for line in lines:
+            at = (60, round(y)) if side == 0 else (660, round(y))
+            self.text(line, "bold", px, at, anchor="midleft" if side == 0 else "midright")
+            y += step
 
     def draw_reveal(self):
-        work, right, points = self.results[-1]
-        art = pygame.Rect(10, 10, 444, 400)
-        shown = work
-        if self.show_source:
-            shown = self.source
-            self.loader.get(shown).draw(self.screen, art, self.art_ms)
-        else:
-            self.picture.draw(self.screen, art, self.art_ms)
+        work, right, points, chose = self.results[-1]
+        self.picture.draw(self.screen, pygame.Rect(10, 10, 444, 400), self.art_ms)
         self.rule((RIGHT, 8), (RIGHT + 2, 412))
         x, width = RIGHT + 14, 232
 
@@ -642,29 +655,17 @@ class Game:
             self.text(f"+{points}", "bold", 30, (698, verdict.centery), color, "midright")
         self.rule((RIGHT, 76), (712, 78))
 
-        y = 90
-        kind = "xcopy" if shown["xcopy"] else "not xcopy"
-        if self.show_source:
-            kind = "The original"
-        self.text(kind, "mono", 18, (x, y))
-        y += 34
-        px = 30 if len(shown["title"]) < 26 else 25
-        while max(self.type.font("bold", px).size(word)[0] for word in shown["title"].split()) > width:
-            px -= 1  # one long word
-        for line in self.type.wrap(shown["title"], "bold", px, width, 4):
+        y = 92
+        px, lines = self.type.largest(work["title"], "bold", (32, 28, 25, 22), width, 5)
+        for line in lines:
             self.text(line, "bold", px, (x, y))
             y += round(px * 1.15)
         y += 8
-        self.text(self.type.fit(shown["artist"], "regular", 22, width), "regular", 22, (x, y))
+        self.text(f"XCOPY, {work['year']}", "regular", 22, (x, y))
         y += 28
-        if shown.get("year"):
-            self.text(shown["year"], "regular", 22, (x, y))
-            y += 28
 
-        foot = shown.get("note") and ("", shown["note"])
-        if shown.get("after"):
-            foot = ("A remix of", shown["after"] + ", XCOPY")
-        if foot:
+        foot = ("You said", chose) if chose and not right else ("", work.get("note", ""))
+        if foot[1]:
             lines = self.type.wrap(foot[1], "regular", 20, width, 4)
             top = 398 - 24 * len(lines) - (26 if foot[0] else 0)
             if top > y:
@@ -675,10 +676,7 @@ class Game:
                 for n, line in enumerate(lines):
                     self.text(line, "regular", 20, (x, top + n * 24))
 
-        see = None
-        if self.source:
-            see = ("X", "See the remix" if self.show_source else "See the original")
-        self.bar(see, ("A", "Score" if self.over else "Next"))
+        self.bar(None, ("A", "Score" if self.over else "Next"))
         tally = f"{self.right} in a row" if self.mode.endless else f"{self.right} of {len(self.results)} right"
         self.text(tally, "mono", 18, CELLS[1].center, anchor="center")
 
@@ -686,7 +684,9 @@ class Game:
         endless = self.mode.endless
         _, name, line = rank_for(self.right, STREAK_RANKS if endless else RANKS)
         self.rule((LEFT, 8), (LEFT + 2, 412))
-        self.text(str(self.right) if endless else f"{self.right}/{ROUNDS}", "display", 104, (20, 2))
+        score = str(self.right) if endless else f"{self.right}/{ROUNDS}"
+        px, _ = self.type.largest(score, "display", (104, 88, 80, 72), 236, 1)
+        self.text(score, "display", px, (20, 70), anchor="midleft")
         self.rule((8, 132), (266, 134))
         pygame.draw.rect(self.screen, HIGHLIGHT, (10, 134, 254, 96))
         lines = self.type.wrap(name, "bold", 28, 232, 2)
@@ -704,8 +704,8 @@ class Game:
         self.text(total, "mono", 18, (22, 337))
         self.text("New best" if self.new_best else self.best_text(), "mono", 18, (22, 371))
 
-        # What you saw, right or wrong, with its credit.
-        for i, (_, right, _) in enumerate(self.shown):
+        # What you saw, right or wrong, with its title.
+        for i, (_, right, _, _) in enumerate(self.shown):
             box = pygame.Rect(275 + (i % 5) * 86, 22 + (i // 5) * 124, 82, 82)
             self.screen.blit(self.thumbs[i], box)
             if i == self.cursor:
@@ -713,16 +713,15 @@ class Game:
                 pygame.draw.rect(self.screen, INK, (box.x, box.y, 82, 110), 2)
             self.mark(right, (box.centerx, box.bottom + 14))
         self.rule((LEFT, 268), (712, 270))
-        work = self.shown[self.cursor][0]
+        work, right, _, chose = self.shown[self.cursor]
         y = 280
         for part in self.type.wrap(work["title"], "bold", 26, 416, 2):
             self.text(part, "bold", 26, (280, y))
             y += 30
-        credit = work["artist"] + (", " + work["year"] if work.get("year") else "")
-        self.text(self.type.fit(credit, "regular", 21, 416), "regular", 21, (280, y + 2))
-        if work.get("after"):
-            after = self.type.fit("A remix of " + work["after"], "regular", 21, 416)
-            self.text(after, "regular", 21, (280, 374))
+        self.text(f"XCOPY, {work['year']}", "regular", 21, (280, y + 2))
+        if chose and not right:
+            said = self.type.fit("You said " + chose, "regular", 21, 416)
+            self.text(said, "regular", 21, (280, 374))
         self.bar(("B", "Done"), ("A", "Play again"))
         self.text("Look back", "mono", 18, CELLS[1].center, anchor="center")
 
@@ -742,7 +741,7 @@ class Game:
 def main():
     pygame.display.init()
     pygame.font.init()
-    pygame.display.set_caption("not xcopy")
+    pygame.display.set_caption("name that xcopy")
     try:
         screen = pygame.display.set_mode(SIZE, pygame.FULLSCREEN | pygame.SCALED)
     except pygame.error:

@@ -53,10 +53,10 @@ The console only shows images and videos. An SVG that does not move becomes an i
 This needs a Mac with [uv](https://docs.astral.sh/uv/) and Docker, an SD card of 8 GB or larger, and a card reader.
 
 1. Put this repository and art-console-os in the same folder.
-2. Download the not xcopy artwork, about 580 MB, once:
+2. Build name that xcopy. The first time, this downloads about 620 MB of art. It needs Google Chrome:
 
 ```bash
-uv run tools/build_not_xcopy.py
+uv run tools/build_name_that_xcopy.py
 ```
 
 3. Build the card image. The first build takes hours, and later ones a minute or so:
@@ -101,23 +101,23 @@ tools/send_art.py
 
 Videos shorter than two minutes are looped to at least that length, so the console seldom starts one over. Use `--min-seconds` to change it.
 
-## not xcopy
+## name that xcopy
 
-Guess whether an image is by [XCOPY](https://xcopy.art) or a remix by another artist. Each image starts zoomed in and zooms out twice. The artist and title are shown after each answer. Up and down on the title screen select a mode. Each mode has its own high score:
+Each picture is by [XCOPY](https://xcopy.art). Pick its title from two: Y for the left one, A for the right. Each picture starts zoomed in and zooms out twice. Up and down on the title screen select a mode. Each mode has its own high score:
 
-- **Classic**: ten images. A correct answer scores 3, 2 or 1 points depending on the zoom level. The last level shows the full image with no time limit.
-- **Hard**: ten images with the same scoring, tighter crops, no full view and no easy images. Nine seconds per image.
+- **Classic**: ten pictures. A correct answer scores 3, 2 or 1 points depending on the zoom level. The last level shows the full picture with no time limit.
+- **Hard**: ten pictures with the same scoring, tighter crops, no full view and no easy titles. Ten seconds per picture.
 - **Streak**: continues until the first wrong answer. After ten correct answers it uses the Hard crops.
 
-The images are not in this repository. `uv run tools/build_not_xcopy.py` downloads them, about 580 MB, once.
+The pictures are not in this repository. `uv run tools/build_name_that_xcopy.py` downloads them, about 620 MB, once. It needs Google Chrome, to capture the works that are SVGs.
 
 To run it on a computer (arrow keys, A, B, X, Y):
 
 ```bash
-uv run --no-project --python 3.13 --with pygame==2.6.1 python "build/not-xcopy/not xcopy.pygame"
+uv run --no-project --python 3.13 --with pygame==2.6.1 python "build/name-that-xcopy/name that xcopy.pygame"
 ```
 
-The works, credits and difficulty (1 to 3) are in `games/not-xcopy/works.json`. The images come from XCOPY's site: originals from [Works](https://xcopy.art/works), remixes from [Creative Commons](https://xcopy.art/creative-commons). Remix titles are taken from filenames and may not match the artist's title. The crops and time limits for each mode are at the top of `games/not-xcopy/not xcopy.pygame`.
+The 183 works are in `games/name-that-xcopy/works.json`, from [XCOPY's site](https://xcopy.art/works), and are all CC0. Each has two wrong titles in `others`, which are the titles of other works in the list, and a level for how hard it is to guess: 1 if the picture gives it away, 3 if you have to know the work. Works with their title written in them are left out. The crops and time limits for each mode are at the top of `games/name-that-xcopy/name that xcopy.pygame`.
 
 ## meet
 
@@ -153,4 +153,4 @@ MEET_SAVE=build/meet-two.json uv run --no-project --python 3.13 --with pygame==2
 
 ## License
 
-[MIT](LICENSE), except the fonts in `fonts/`, which are under the SIL Open Font License. The owner page uses [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm), which is downloaded at build time and installed on each console. Part of it is licensed under the GPL, so distributing a console requires including that license and a link to the source. `ffmpeg/ABOUT.txt` on the console names the license and links to the source. The system has its own licenses: see art-console-os. No artworks are included, and that goes for the art in not xcopy too: XCOPY's own works are CC0, but the remixes may not be.
+[MIT](LICENSE), except the fonts in `fonts/`, which are under the SIL Open Font License. The owner page uses [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm), which is downloaded at build time and installed on each console. Part of it is licensed under the GPL, so distributing a console requires including that license and a link to the source. `ffmpeg/ABOUT.txt` on the console names the license and links to the source. The system has its own licenses: see art-console-os. No artworks are included in this repository. The ones that name that xcopy downloads are CC0.

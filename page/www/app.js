@@ -110,7 +110,7 @@ function ask(title, text, yes) {
 }
 
 const RESETS = {
-	scores: ["Clear scores?", "This deletes all high scores in not xcopy.", "Clear scores"],
+	scores: ["Clear scores?", "This deletes all high scores in name that xcopy.", "Clear scores"],
 	art: ["Remove all art?", "This deletes all art from the console. The original files on your computer are not affected.", "Remove all art"],
 	everything: ["Reset everything?", "This deletes all art, scores, your Meet profile and friends, and saved Wi-Fi networks. It cannot be undone.", "Reset everything"],
 };

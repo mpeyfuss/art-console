@@ -68,7 +68,11 @@ GROUPS: dict[str, list[Task]] = {
         ),
     ],
     "Build": [
-        Task("not xcopy art", "Downloads the artwork for not xcopy (580 MB). Once.", ["tools/build_not_xcopy.py"]),
+        Task(
+            "name that xcopy",
+            "Builds the game. Downloads its art the first time (620 MB). Requires Google Chrome.",
+            ["tools/build_name_that_xcopy.py"],
+        ),
         Task("Owner page", "Builds page/ and downloads ffmpeg.wasm.", ["tools/build_page.py"]),
         Task(
             "Art Console OS",
@@ -84,9 +88,9 @@ GROUPS: dict[str, list[Task]] = {
     ],
     "Development": [
         Task(
-            "Run not xcopy",
+            "Run name that xcopy",
             "Runs the game on this Mac. Controls: arrow keys, A, B, X, Y.",
-            [f'{PLAY} "build/not-xcopy/not xcopy.pygame"'],
+            [f'{PLAY} "build/name-that-xcopy/name that xcopy.pygame"'],
         ),
         Task(
             "Run meet",
