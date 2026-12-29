@@ -45,9 +45,9 @@ STATES = {
 }
 
 
-def card_id(peer: int) -> bytes:
+def card_id(peer: int, offer: int) -> bytes:
     """Macs only let programs broadcast ids of 16 bytes, so the card goes in one of those."""
-    return struct.pack(">3sIIIx", MARK, ME, peer, PICTURE)
+    return struct.pack(">3sIIIB", MARK, ME, peer, PICTURE, offer)
 
 
 class Broadcast(NSObject):
@@ -67,8 +67,8 @@ class Broadcast(NSObject):
         self.error = error and str(error.localizedDescription())
 
     @objc.python_method
-    def say(self, peer: int) -> None:
-        data = card_id(peer)
+    def say(self, peer: int, offer: int) -> None:
+        data = card_id(peer, offer)
         uuid = CBUUID.UUIDWithData_(NSData.dataWithBytes_length_(data, len(data)))
         self.manager.stopAdvertising()
         self.manager.startAdvertising_({CBAdvertisementDataServiceUUIDsKey: [uuid]})
@@ -107,9 +107,9 @@ async def main() -> None:
                 if now - asked > WAIT:
                     print("Handshake requested. Accepting.", flush=True)
                     shake.press(now)
-            if (peer := shake.peer(now)) != said:
-                said = peer
-                out.say(peer)
+            if (card := (shake.peer(now), shake.offers)) != said:
+                said = card
+                out.say(*card)
             if out.error:
                 sys.exit(f"Could not start broadcasting: {out.error}")
             await asyncio.sleep(0.03)

@@ -5,14 +5,15 @@ with. When two cards name each other, both people held the button, and that's a 
 Nothing here is signed, so a card can be copied.
 """
 
+import secrets
 import struct
 from dataclasses import dataclass
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789._- "
 NAME_LENGTH = 10
 
-MARK = b"AC\x01"  # Art Console, card format 1
-CARD = struct.Struct(">3sIII7s")  # mark, id, shaking with, picture, name
+MARK = b"AC\x02"  # Art Console, card format 2
+CARD = struct.Struct(">3sIIIB7s")  # mark, id, shaking with, picture, offer, name
 COMPANY = 0xFFFF  # the Bluetooth company number set aside for things without one
 
 CLOSE = -72  # dBm. Loose on purpose: holding the button is what counts, not distance.
@@ -29,6 +30,7 @@ class Card:
     peer: int  # who they're shaking hands with, or 0
     code: int  # the picture, see pfp.py
     name: str
+    offer: int = 0  # which time they held out their hand, from 0 to 255 and around again
 
 
 def clean(name):
@@ -40,25 +42,25 @@ def pack(card):
     number = 0
     for c in reversed(card.name[:NAME_LENGTH]):
         number = number * (len(LETTERS) + 1) + LETTERS.index(c) + 1
-    return CARD.pack(MARK, card.id, card.peer, card.code, number.to_bytes(7, "big"))
+    return CARD.pack(MARK, card.id, card.peer, card.code, card.offer, number.to_bytes(7, "big"))
 
 
 def unpack(data):
     """A card, or None. The bytes come from strangers, so anything odd is dropped."""
     if len(data) != CARD.size or not data.startswith(MARK):
         return None
-    _, who, peer, code, packed = CARD.unpack(data)
+    _, who, peer, code, offer, packed = CARD.unpack(data)
     number, name = int.from_bytes(packed, "big"), ""
     while number and len(name) < NAME_LENGTH:
         number, n = divmod(number, len(LETTERS) + 1)
         if n == 0:
             return None
         name += LETTERS[n - 1]
-    return Card(who, peer, code, name.strip()) if who and not number else None
+    return Card(who, peer, code, name.strip(), offer) if who and not number else None
 
 
 def to_advert(data):
-    """The card as a Bluetooth advertisement, 29 of the 31 bytes allowed."""
+    """The card as a Bluetooth advertisement, 30 of the 31 bytes allowed."""
     return b"\x02\x01\x06" + bytes([len(data) + 3, 0xFF]) + struct.pack("<H", COMPANY) + data
 
 
@@ -76,8 +78,8 @@ def from_advert(advert):
             # tools/meet_practice.py: a Mac can only broadcast a 16-byte id, so its card is in there.
             whole = value[::-1]
             if whole.startswith(MARK):
-                _, who, peer, code = struct.unpack(">3sIII", whole[:15])
-                return Card(who, peer, code, "practice") if who else None
+                _, who, peer, code, offer = struct.unpack(">3sIIIB", whole)
+                return Card(who, peer, code, "practice", offer) if who else None
         at += 1 + size
     return None
 
@@ -98,7 +100,8 @@ class Handshake:
         self.target = None
         self.holding, self.until = False, -99.0
         self.last, self.last_until = 0, -99.0
-        self.settled = set()  # already shaken; wait for them to let go before it can count again
+        self.offers = secrets.randbelow(256)  # goes up each time we hold out our hand
+        self.settled = {}  # the offer of theirs we last shook on, which can't count again
 
     def hear(self, card, rssi, now):
         person = self.people.get(card.id)
@@ -111,13 +114,13 @@ class Handshake:
             person.seen = now
         if card.peer != self.me:
             person.offered = -99.0
-            self.settled.discard(card.id)
-        elif card.id not in self.settled:
+        elif card.offer != self.settled.get(card.id):
             person.offered = now
 
     def press(self, now):
         if self.target is not None:
             self.holding, self.until = True, now + OFFER
+            self.offers = (self.offers + 1) % 256
 
     def release(self):
         self.holding = False
@@ -147,7 +150,7 @@ class Handshake:
         """Call this often. Returns someone's card at the moment the handshake happens."""
         for who in [w for w, p in self.people.items() if now - p.seen > FORGET]:
             del self.people[who]
-            self.settled.discard(who)
+            self.settled.pop(who, None)
         if self.target not in self.people:
             self.target = None
             self.holding, self.until = False, -99.0
@@ -161,7 +164,7 @@ class Handshake:
             return None
         person = self.people[self.target]
         self.last, self.last_until = self.target, now + LINGER
-        self.settled.add(self.target)
+        self.settled[self.target] = person.card.offer
         person.offered = -99.0
         self.holding, self.until = False, -99.0
         return person.card

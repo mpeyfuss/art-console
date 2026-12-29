@@ -185,7 +185,7 @@ class Meet:
                 self.befriend(card)
             else:
                 self.notice(now)
-        self.air.say(pack(Card(self.id, self.shake.peer(now), self.code, self.name)))
+        self.air.say(pack(Card(self.id, self.shake.peer(now), self.code, self.name, self.shake.offers)))
         # Hands move toward where they should be.
         both = self.scene == "met"
         out = (both or self.shake.offering(now), both or self.shake.wanted(now))

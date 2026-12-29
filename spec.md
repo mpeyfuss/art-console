@@ -53,7 +53,7 @@ Python with pygame, one file each. The console turns its buttons into key presse
 
 ## Meeting other consoles
 
-`games/meet/`, on its own row of the home screen. Consoles do not pair or connect. Each one broadcasts a 22-byte card over Bluetooth LE and listens for others.
+`games/meet/`, on its own row of the home screen. Consoles do not pair or connect. Each one broadcasts a 23-byte card over Bluetooth LE and listens for others.
 
 | Card | Bytes |
 |---|---|
@@ -61,9 +61,11 @@ Python with pygame, one file each. The console turns its buttons into key presse
 | This console's number | 4 |
 | Who it's shaking hands with | 4 |
 | Picture code | 4 |
+| Offer number | 1 |
 | Name, up to 10 characters | 7 |
 
-- **A handshake is two cards that name each other.** Both people have to hold A. Each console keeps answering for 5 seconds afterward, so the other one hears it too.
+- **A handshake is two cards that name each other.** Both people have to hold A. Each console keeps answering for 5 seconds afterward, so the other one hears it too. The offer number goes up each time a hand is held out, so a new offer in those 5 seconds isn't taken for the old one.
+- **Card format 2** added the offer number. Consoles with 1.1.0 use format 1, and don't see the others.
 - **One loose signal cutoff** decides who is close enough (`CLOSE` in `handshake.py`).
 - **It talks to the chip directly**, not through BlueZ, which listens in bursts and drops repeats. A default BlueZ broadcast reached a Mac only 11 times in 25 seconds; this one repeats about 10 times a second.
 - **The lid has to be open**, because the console's sleep stops everything.
@@ -106,7 +108,7 @@ Version 1.0.0, a theme for Batocera, had signed updates: `tools/release.py`, `de
 - **Owner page with a console** in Firefox and on Windows.
 - **SVG and HTML works on a console.** Conversion works in Chrome and in Safari's engine on a computer, but has not been tried over the cable.
 - **Writing a card with `tools/make_card.py`.** It has only been tested on a virtual disk.
-- **meet between two consoles.** One console has shaken hands over Bluetooth, but no two have met. Check that the signal cutoff feels right.
+- **meet between two consoles.** Two consoles have shaken hands, but not since the offer number was added.
 - **The screen going dark**, and turning off after that, with the lid open.
 - **Turning off by itself** after 15 minutes asleep, or at 3%. Turning off after an hour asleep worked on a console, before the time was shortened.
 
