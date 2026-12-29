@@ -36,6 +36,8 @@ The spec sheet from marcopeyfuss.com: black on white, one line weight, Host Grot
 
 The chip's firmware has no deep sleep, so with the lid closed the console still uses the battery: 44% in 8.4 hours one night, and 15% in a test of about an hour. After 15 minutes of that on battery it turns off. `keys.py` in art-console-os does this.
 
+With the lid open, on battery, the screen goes dark after 5 minutes without a button, and the console turns off 10 minutes later. A work on the screen gets an hour before it goes dark, because it's there to be looked at. It doesn't sleep then, because the buttons may not wake it. Nothing goes dark on the cable.
+
 ## Art formats
 
 | Source | On the device |
@@ -105,11 +107,12 @@ Version 1.0.0, a theme for Batocera, had signed updates: `tools/release.py`, `de
 - **SVG and HTML works on a console.** Conversion works in Chrome and in Safari's engine on a computer, but has not been tried over the cable.
 - **Writing a card with `tools/make_card.py`.** It has only been tested on a virtual disk.
 - **meet between two consoles.** One console has shaken hands over Bluetooth, but no two have met. Check that the signal cutoff feels right.
+- **The screen going dark**, and turning off after that, with the lid open.
 - **Turning off by itself** after 15 minutes asleep, or at 3%. Turning off after an hour asleep worked on a console, before the time was shortened.
 
 ## Possible future work
 
 - **Identity:** a key made by each console, and a list of the ones we made with their edition numbers.
 - **Signed updates** from the owner page.
-- **A Wi-Fi screen.** Networks can only be added over SSH now.
+- **A Wi-Fi screen.** Networks can only be added over SSH now, so Wi-Fi is off in consoles that are sold.
 - **Wallet import** on the owner page.

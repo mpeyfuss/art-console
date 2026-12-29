@@ -14,7 +14,6 @@ import os
 import queue
 import secrets
 import select
-import shutil
 import socket
 import struct
 import subprocess
@@ -93,13 +92,6 @@ class Bluetooth:
             finally:
                 self._tidy()
                 self.socket.close()
-        # Turning scanning off also ended any the system does to find its own gamepads. A short scan
-        # makes it start that again.
-        if shutil.which("bluetoothctl"):
-            subprocess.Popen(
-                ["bluetoothctl", "--timeout", "1", "scan", "le"],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-            )  # fmt: skip
 
     def _trouble(self, error):
         print(f"Bluetooth: {error!r}", flush=True)

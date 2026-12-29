@@ -17,6 +17,8 @@ Version 1.0.0 was a theme for Batocera. To move a console from it to the Art Con
 
 Close the lid to sleep. After 15 minutes asleep on battery, the console turns off, and an unfinished game is lost. The power button turns it on and off. It also turns off when the battery is down to 3%.
 
+On battery, the screen goes dark after 5 minutes without a button press, or an hour while a work is showing. Any button brings it back. After 10 more minutes, the console turns off.
+
 ## Owner page
 
 New consoles ship with no art. The owner adds it from a web page served by the console:
@@ -127,7 +129,7 @@ Exchange profile pictures with another console over Bluetooth.
 2. Open **Shake hands** on both consoles. Nearby players appear on screen. Left and right switch between them.
 3. Both players hold **A**. Each console saves the other as a friend.
 
-**Y** lists your friends. Consoles broadcast only while the meeting screen is open. The broadcast is public and contains the name, the picture and a random ID that is fixed per console. It is not signed, so it can be copied.
+**Y** lists your friends. Bluetooth is only on while **Shake hands** is open. The broadcast is public and contains the name, the picture and a random ID that is fixed per console. It is not signed, so it can be copied.
 
 The pictures are 24×24 portraits after [CryptoPunks](https://cryptopunks.app), shaded with the dot patterns of terminal block characters. Each is encoded as a 32-bit number.
 
