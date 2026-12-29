@@ -85,6 +85,14 @@ The source is in `page/`. art-console-os installs and starts it.
 - **Safari on Macs:** macOS blocks other browsers from local addresses until the user grants Local Network permission. The on-screen instructions recommend Safari.
 - **Empty state:** a console with no art shows a card with setup instructions.
 
+## Versions
+
+- **1.0.0** was a theme for Batocera.
+- **1.1.0** is the first on our own system, for testing.
+- **2.0.0** will be the first official version on our own system. It is not tagged yet.
+
+art-console and art-console-os get the same tag, and the console shows art-console's.
+
 ## Updates
 
 There are none yet, other than writing a new image to the card. The card has room for a second copy of the system, and the bootloader goes back to the old one if a new one does not start.

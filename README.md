@@ -9,7 +9,7 @@ An [Anbernic RG SP](https://anbernic.com/products/rg-sp) that shows a digital ar
 
 See `spec.md` for design decisions and untested areas.
 
-Version 1.0.0 was a theme for Batocera. To move a console from it to 1.1.0, [write its card](#set-up-a-console) again. That erases the card, so add the art again afterward.
+Version 1.0.0 was a theme for Batocera. To move a console from it to the Art Console OS, [write its card](#set-up-a-console) again. That erases the card, so add the art again afterward.
 
 ## Buttons
 
