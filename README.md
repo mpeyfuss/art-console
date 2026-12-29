@@ -15,7 +15,7 @@ Version 1.0.0 was a theme for Batocera. To move a console from it to the Art Con
 
 **A** opens, confirms or interacts. **B** goes back or closes. The games label X and Y on screen. **Menu + Start** closes any game. **Menu + volume** changes the brightness.
 
-Close the lid to sleep. After an hour asleep on battery, the console turns off, and an unfinished game is lost. The power button turns it on and off. It also turns off when the battery is down to 3%.
+Close the lid to sleep. After 15 minutes asleep on battery, the console turns off, and an unfinished game is lost. The power button turns it on and off. It also turns off when the battery is down to 3%.
 
 ## Owner page
 
