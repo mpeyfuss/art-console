@@ -3,30 +3,27 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Turn a blank microSD card into one that starts an RG SP and answers on the cable. Mac only.
+"""Write the Art Console OS to a microSD card. Mac only.
 
-    uv run tools/make_card.py               # downloads Batocera once, into build/batocera/ (about 2.4 GB)
-    uv run tools/make_card.py card.img.gz   # or use an image you have
+    uv run tools/make_card.py               # the image built in ../art-console-os
+    uv run tools/make_card.py card.img.gz   # or another one
 
-It erases the card, so it only offers removable ones and asks which before it writes. Writing to a
-card directly needs your Mac's password. After this: card in the console, console on the cable, and
-device/new.sh.
+It only offers removable cards, and asks which before it writes. Everything on the card is erased,
+except the art and saves on a card from an Art Console. Writing to a card directly needs your Mac's
+password.
 """
 
 import gzip
-import hashlib
+import os
 import plistlib
-import re
 import subprocess
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BOARD = "anbernic-rg-sp"
-SITE = f"https://mirrors.o2switch.fr/batocera/{BOARD}/stable/last/"
-STORE = ROOT / "build" / "batocera" / BOARD / "images"
+SYSTEM = Path(os.environ.get("ART_CONSOLE_OS", ROOT.parent / "art-console-os"))
+IMAGE = SYSTEM / "out" / "art-console-sdcard.img.gz"
 SMALLEST = 7_000_000_000  # an "8 GB" card
 CHUNK = 4 << 20
 
@@ -34,46 +31,6 @@ CHUNK = 4 << 20
 def diskutil(*args: str) -> dict:
     out = subprocess.run(["diskutil", *args], check=True, capture_output=True).stdout
     return plistlib.loads(out)
-
-
-def fetch(url: str) -> str:
-    with urllib.request.urlopen(url, timeout=30) as r:
-        return r.read().decode()
-
-
-def md5_of(path: Path) -> str:
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "md5").hexdigest()
-
-
-def newest_image() -> Path:
-    try:
-        names = sorted(set(re.findall(rf'href="(batocera-h700-{BOARD}-\d[\w.-]*\.img\.gz)"', fetch(SITE))))
-        if len(names) != 1:
-            sys.exit(f"Found {len(names)} images at {SITE}, expected 1. Pass an image file instead.")
-        md5 = fetch(SITE + names[0] + ".md5").split()[0]
-    except OSError as error:
-        kept = sorted(STORE.glob("*.img.gz"), key=lambda p: p.stat().st_mtime)
-        if not kept:
-            sys.exit(f"Could not reach the download server: {error}")
-        print(f"Could not reach the download server. Using the cached image {kept[-1].name}.")
-        return kept[-1]
-    image = STORE / names[0]
-    if not image.exists():
-        STORE.mkdir(parents=True, exist_ok=True)
-        part = image.with_name(image.name + ".part")
-        print(f"Downloading {image.name}")
-        if subprocess.run(
-            ["curl", "-fL", "-C", "-", "--progress-bar", SITE + image.name, "-o", part], check=False
-        ).returncode and not (
-            part.exists() and md5_of(part) == md5  # it was already whole
-        ):
-            sys.exit("Download interrupted. Run this again to resume.")
-        if md5_of(part) != md5:
-            part.unlink()
-            sys.exit("Checksum mismatch. The download was deleted. Run this again.")
-        part.rename(image)
-    return image
 
 
 def cards() -> list[dict]:
@@ -113,7 +70,7 @@ def choose() -> dict:
     print("\nRemovable disks:")
     for info in found:
         print("  " + describe(info))
-    print("\nThe selected disk will be erased. This cannot be undone.")
+    print("\nEverything on the selected disk will be erased, except the art and saves of an Art Console. This cannot be undone.")
     answer = input("Disk to erase (for example disk4), or Return to cancel: ").strip()
     chosen = next((i for i in found if i["DeviceIdentifier"] == answer), None)
     if not chosen:
@@ -161,19 +118,7 @@ def write(image: Path, disk: str, sudo: tuple[str, ...] = ("sudo",)) -> None:
         sys.exit(f"Write failed:\n{said}")
 
 
-def boot_volume(disk: str) -> Path:
-    for _ in range(15):
-        subprocess.run(["diskutil", "mountDisk", disk], check=False, capture_output=True)
-        for volume in volumes(disk):
-            where = Path(volume.get("MountPoint") or "/nowhere")
-            if (where / "batocera-boot.conf").is_file() or (where / "boot" / "batocera").is_file():
-                return where
-        time.sleep(2)
-    sys.exit("The card was written, but its boot volume did not mount. Reinsert the card and run device/usb-card.sh")
-
-
-def finish(disk: str) -> None:
-    subprocess.run([ROOT / "device" / "usb-card.sh", boot_volume(disk)], check=True, stdout=subprocess.DEVNULL)
+def eject(disk: str) -> None:
     if subprocess.run(["diskutil", "eject", disk], check=False, capture_output=True).returncode:
         print("Card ready, but eject failed. Eject it in Finder before removing it.")
     else:
@@ -183,14 +128,16 @@ def finish(disk: str) -> None:
 def main() -> None:
     if sys.platform != "darwin":
         sys.exit("This script only runs on macOS.")
-    image = Path(sys.argv[1]) if len(sys.argv) > 1 else newest_image()
+    image = Path(sys.argv[1]) if len(sys.argv) > 1 else IMAGE
+    if image == IMAGE and not image.is_file():
+        sys.exit(f"There is no image at {image}. Build it first, with docker/build.sh in art-console-os.")
     if not image.name.endswith(".img.gz") or not image.is_file():
         sys.exit(f"{image} is not an .img.gz file.")
-    print(f"Image: {image.name}")
+    print(f"Image: {image}, built {time.strftime('%d %B, %H:%M', time.localtime(image.stat().st_mtime))}")
     disk = choose()["DeviceIdentifier"]
     write(image, disk)
-    finish(disk)
-    print("Next: insert it into the console, power it on, and connect it to this Mac over USB.")
+    eject(disk)
+    print("Next: insert it into the console and power it on. The first start takes a little longer.")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """The menu's image for "Edit": your picture, on a sheet the shape of the other covers.
 
-meet writes it on the way out. device/deploy.sh runs this too, so it's right before then:
+meet writes it on the way out. The console runs this too, at its first start and after a reset:
 
     python3 cover.py meet.save.json
 """

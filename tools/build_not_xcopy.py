@@ -12,7 +12,6 @@ build/not-xcopy-sources/, and shrinks it for the 720x480 screen. The art isn't
 kept in git: XCOPY's is CC0, but the remixes belong to the artists who made them.
 """
 
-import hashlib
 import json
 import shutil
 import sys
@@ -103,7 +102,7 @@ def cover(works: list[dict]) -> None:
     image = Image.new("RGB", (720, 600), "white")
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, 719, 599), outline="black", width=4)
-    font = ImageFont.truetype(ROOT / "theme" / "fonts" / "HostGrotesk-Display.ttf", 176)
+    font = ImageFont.truetype(ROOT / "fonts" / "HostGrotesk-Display.ttf", 176)
     draw.text((28, 150), "not", font=font, fill="black", anchor="ls")
     draw.text((28, 290), "xcopy", font=font, fill="black", anchor="ls")
     for i, work in enumerate([w for w in works if w["xcopy"]][:4]):
@@ -128,11 +127,8 @@ def main() -> None:
     with ProcessPoolExecutor(4) as pool:
         built = list(pool.map(prepare, works))
     (data / "works.json").write_text(json.dumps(built, ensure_ascii=False), encoding="utf-8")
-    # For tools/release.py: updates only change the game on consoles that have these images. Commit it.
-    digest = hashlib.sha256((data / "works.json").read_bytes()).hexdigest()
-    (GAME / "images.sha256").write_text(digest + "\n")
     for font in FONTS:
-        shutil.copy(ROOT / "theme" / "fonts" / f"{font}.ttf", data / "fonts")
+        shutil.copy(ROOT / "fonts" / f"{font}.ttf", data / "fonts")
     shutil.copy(GAME / "not xcopy.pygame", OUT)
     cover(works)
     size = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file()) / 1e6

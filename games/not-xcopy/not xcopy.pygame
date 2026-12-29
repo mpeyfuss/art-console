@@ -7,10 +7,9 @@ Classic  Ten pictures. The last view is the whole picture, with no time limit.
 Hard     Ten pictures, closer up and never whole. Running out of time is a miss.
 Streak   Pictures until the first miss. After ten, the views are Hard's.
 
-Batocera runs this file with pygame and turns the buttons into key presses
-(/usr/share/evmapy/pygame.keys), so the same keys work on a computer. Art, fonts
-and credits are in the not-xcopy folder beside this file; tools/build_not_xcopy.py
-makes it.
+The console turns the buttons into key presses (keys.py in art-console-os), so
+the same keys work on a computer. Art, fonts and credits are in the not-xcopy
+folder beside this file; tools/build_not_xcopy.py makes it.
 """
 
 import json

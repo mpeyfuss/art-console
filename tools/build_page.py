@@ -24,8 +24,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGE = ROOT / "device" / "page"
-FONTS = ROOT / "theme" / "fonts"
+PAGE = ROOT / "page"
+FONTS = ROOT / "fonts"
 OUT = ROOT / "build" / "page"
 SOURCES = ROOT / "build" / "page-sources"
 VERSION = "0.13.0"
@@ -88,7 +88,7 @@ def hint(out: Path) -> None:
 def main() -> None:
     packages = {name: package(name, digest) for name, (digest, _) in PACKAGES.items()}
     shutil.rmtree(OUT, ignore_errors=True)
-    shutil.copytree(PAGE, OUT, ignore=shutil.ignore_patterns("art_console", "__pycache__", ".*"))
+    shutil.copytree(PAGE, OUT, ignore=shutil.ignore_patterns("__pycache__", ".*"))
     engine = OUT / "www" / "ffmpeg"
     engine.mkdir()
     for name, data in packages.items():

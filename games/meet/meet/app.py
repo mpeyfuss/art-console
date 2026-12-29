@@ -1,9 +1,9 @@
 """meet: shake hands with someone else's console, and keep their picture.
 
 The menu has an entry for each of the .pygame files in the folder above, and they all run this.
-Batocera turns the buttons into key presses (/usr/share/evmapy/pygame.keys), so the same keys work
-on a computer. pfp.py draws the pictures, handshake.py has the rules, and air.py is the Bluetooth.
-device/deploy.sh puts the fonts in this folder.
+The console turns the buttons into key presses (keys.py in art-console-os), so the same keys work on
+a computer. pfp.py draws the pictures, handshake.py has the rules, and air.py is the Bluetooth. On
+the console, the fonts are in this folder.
 """
 
 import json
@@ -18,7 +18,7 @@ from pathlib import Path
 import pygame
 
 DATA = Path(__file__).resolve().parent
-FONTS = next(p for p in (DATA / "fonts", DATA.parents[2] / "theme" / "fonts") if p.is_dir())
+FONTS = next(p for p in (DATA / "fonts", DATA.parents[2] / "fonts") if p.is_dir())
 SAVES = Path("/userdata/saves/pygame")
 # MEET_SAVE lets a second copy on the same computer be someone else.
 SAVE = Path(os.environ.get("MEET_SAVE") or (SAVES if Path("/userdata/saves").is_dir() else DATA.parent) / "meet.save.json")

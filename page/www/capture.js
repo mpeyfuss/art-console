@@ -1,5 +1,5 @@
 // Runs inside an HTML work before its own scripts, so the owner page can turn it into a picture or video.
-// The server adds it (device/page/server.py), and www/convert.js talks to it.
+// The server adds it (page/server.py), and www/convert.js talks to it.
 //
 // It takes over the work's clock. Normally that follows real time. While frames are taken it moves one
 // step per frame, however long that takes, so a slow work still makes a smooth video.

@@ -1,6 +1,6 @@
 # Art Console spec
 
-An **Anbernic RG SP** that shows a digital art collection offline and plays a few artist-made games. A builder sets one up from a blank SD card with this repository. The collector who receives it adds art with a USB cable and a browser.
+An **Anbernic RG SP** that shows a digital art collection offline and plays a few artist-made games. A builder sets one up by writing the image from [art-console-os](https://github.com/mpeyfuss/art-console-os) to an SD card. The collector who receives it adds art with a USB cable and a browser.
 
 ## Hardware
 
@@ -14,16 +14,15 @@ An **Anbernic RG SP** that shows a digital art collection offline and plays a fe
 | Controls | D-pad, ABXY, L1/L2/R1/R2. No sticks |
 | Storage | Two microSD slots |
 
-From reviews, not measured. `device/probe.sh` reports what the unit actually has.
+From reviews, not measured.
 
 ## Decisions
 
-1. **Batocera 44, using its RG SP image.** Knulli has no RG SP release. ROCKNIX supports the RG SP and also uses EmulationStation, so it is the fallback.
-2. **Skin the launcher, don't write one.** The interface is an EmulationStation theme.
-3. **Art is a system in the menu.** Each work is an entry with an image, artist, year and medium. The `imageviewer` platform opens it in EmulationStation's built-in viewer, so there is no gallery app.
-4. **Convert on the computer, not the device.** `tools/build_collection.py` writes files the device can show directly, and the owner page does the same in the browser. Both use the same conversion rules, so change them together.
-5. **Consoles ship with no art, and the art belongs to the owner.** A normal deploy never changes it.
-6. **Stay inside `/userdata`.** The theme, menu entries and art all live there, so OS updates leave them alone. The one exception is the cable's `/boot/boot-custom.sh`, which Batocera's updater skips by name.
+1. **Our own system, built from source.** art-console-os has mainline Linux and only the programs we use, so it starts in seconds and nothing else is on screen.
+2. **Our own menu.** It draws straight to the screen, with no desktop or launcher under it.
+3. **Convert on the computer, not the device.** `tools/build_collection.py` writes files the device can show directly, and the owner page does the same in the browser. Both use the same conversion rules, so change them together.
+4. **Consoles ship with no art, and the art belongs to the owner.** It is on its own partition, which writing a new image leaves alone.
+5. **A console that is sold has no login.** Only builds without `ART_RELEASE=1` have SSH and a serial console, both over USB.
 
 ## Design
 
@@ -37,14 +36,14 @@ The spec sheet from marcopeyfuss.com: black on white, one line weight, Host Grot
 
 | Source | On the device |
 |---|---|
-| Stills | PNG or JPEG, up to 1440×960 so zooming stays sharp |
+| Stills | PNG or JPEG, up to 1440×960 |
 | Stills 256px or smaller | Treated as pixel art: scaled by whole numbers with hard edges |
 | GIFs and videos | H.264 MP4 at up to 720×480, 30 fps |
 | SVG and HTML | Converted on the owner page to a still or a video of up to 20 seconds, repeated like other videos |
 
 ## Games
 
-TIC-80, PICO-8, pygame and Ports are grouped under one Games row. TIC-80's 240×136 screen fits exactly 3× at 720×408. PICO-8 fits 3× at 384×384.
+Python with pygame, one file each. The console turns its buttons into key presses, so a game also runs on a computer. The menu lets go of the screen while a game is open and keeps its own picture up until the game draws.
 
 ## Meeting other consoles
 
@@ -66,54 +65,39 @@ TIC-80, PICO-8, pygame and Ports are grouped under one Games row. TIC-80's 240×
 
 ## USB connection
 
-- **The console acts as a USB network adapter**, so ssh and rsync work as they do over Wi-Fi. Batocera's kernel supports this, but it is not enabled by default.
-- **It starts from `/boot/boot-custom.sh`**, a hook provided by Batocera. The boot partition is readable on a Mac, so it can be added before first boot.
-- **Both ends use link-local IPv6 addresses**, which need no configuration and cannot conflict with a home network. The console is always `fe80::1`.
-- **The scripts find it by hardware address**, which starts with `02:ac:01` on the computer's end. The rest comes from the SD card's serial number.
-- **The adapter's name starts with `p2p`**, which Batocera's network manager ignores. That network manager allows one connection type at a time and could otherwise disable Wi-Fi.
+- **The console acts as a USB network adapter** (NCM), which macOS, Windows and Linux know without a driver.
+- **Its hardware address** starts with `02:ac:01` on the computer's end, and the rest comes from the SD card's serial number. `tools/console.py` finds the console by it.
 
 ## Owner page
 
-The source is in `device/page/`. It is installed in `/userdata/system/art-console/` and started by a Batocera service.
+The source is in `page/`. art-console-os installs and starts it.
 
 - **Address:** the console serves the page at `http://10.10.10.10` and assigns `10.10.10.9` to the computer over DHCP. It does not advertise a route or DNS servers, so the computer keeps its own internet connection.
-- **DHCP retry:** a computer that was connected before the service started may have stopped requesting an address. After 20 seconds without a request, the console drops the link briefly to trigger a new one. It does not do this while a script is connected.
+- **DHCP retry:** a computer that was connected before the service started may have stopped requesting an address. After 20 seconds without a request, the console drops the link briefly to trigger a new one. It does not do this while someone is connected with SSH.
 - **Conversion runs in the browser**, using canvas for images and ffmpeg.wasm for GIFs and videos. The console has 1 GB of memory and a slow CPU. ffmpeg.wasm (35 MB) is served from the console, so no internet access is needed.
 - **SVG and HTML works** are converted in the browser too (`www/convert.js`). The console serves an HTML work from port 81, which browsers treat as a different website, so its code cannot reach the page. `www/capture.js` runs inside the work and replaces its clock: while capturing, time moves one frame at a time, so slow works still make smooth video. Works used to run live on the console, which took a 600 MB browser and was slow.
 - **Access:** the server accepts requests only from the USB address, checks the Host header, and requires a custom header on changes to block requests from other websites. There is no password, so anyone with the console and a cable has access.
-- **Storage:** the page reads and writes the same `gamelist.xml` files as EmulationStation. There is no separate database.
+- **Storage:** the page reads and writes `gamelist.xml`, which the menu reads. There is no database.
 - **Safari on Macs:** macOS blocks other browsers from local addresses until the user grants Local Network permission. The on-screen instructions recommend Safari.
-- **Empty state:** EmulationStation hides empty systems, so a console with no art shows a card with setup instructions.
+- **Empty state:** a console with no art shows a card with setup instructions.
 
 ## Updates
 
-Pushing a version tag starts a GitHub Actions workflow that builds and signs an update with `tools/release.py` and creates a GitHub release. The owner page downloads it and sends it to the console, where `device/page/server.py` verifies it and `device/update/install.py` installs it.
+There are none yet, other than writing a new image to the card. The card has room for a second copy of the system, and the bootloader goes back to the old one if a new one does not start.
 
-- **Signature:** Ed25519. Each console has the public key. The page has no password and the download comes from the internet, so the signature is the only thing that makes an update trusted. Older versions are refused.
-- **Private key:** a secret in the repository's `release` environment, which only version tags can use. The workflow pins its actions and Python packages, because they run next to the key.
-- **Hosting:** each update is on its GitHub release, and the newest one is also on the `updates` branch, which the owner page reads through `raw.githubusercontent.com`. GitHub does not let other web pages download release files, so the page needs that copy. Opening the page sends one request to GitHub from the owner's computer.
-- **Installer:** each update includes its own, so later updates can change how installation works. Files are replaced one at a time and the old ones are kept until the new page answers. Every step can be repeated, so an interrupted installation continues at the next boot.
-- **Limits of the rollback:** it covers a page that does not start. It does not detect a broken theme or game, or a USB script that fails at the next boot. Test every update on a console before publishing it.
-- **Not included:** the not xcopy images (149 MB, and not in this repository) and the video converter (33 MB, included only when its version changes). A console with different not xcopy images keeps its current version of the game.
-
-## Known problems
-
-- **Waking with Wi-Fi connected freezes the RG SP** on Batocera 44 ([report](https://github.com/batocera-linux/batocera.linux/issues/16679)). The scripts in `device/sleep/` turn Wi-Fi off before sleep and back on after, which fixed it on this unit. Try without them after a Batocera update.
+Version 1.0.0, a theme for Batocera, had signed updates: `tools/release.py`, `device/update/` and `device/page/update.pub` at its tag. Its consoles still look at the `updates` branch, so leave that as it is.
 
 ## Untested
 
-- **USB after sleep.** USB works, and Wi-Fi stays connected alongside it. Reconnecting after sleep is untested.
-- **Owner page on a console.** A Mac gets an address and loads the page. Still to test: menu refresh after changes, conversion in Safari and Firefox, and Windows.
+- **Owner page with a console** in Firefox and on Windows.
 - **SVG and HTML works on a console.** Conversion works in Chrome and in Safari's engine on a computer, but has not been tried over the cable.
-- **Flashing a card.** `tools/make_card.py` has only been tested on a virtual disk.
-- **Updates on hardware.** Tested in a Linux container, including power loss and rollback, but not on a console.
-- **Setup and upgrades on hardware.** `device/upgrade.sh` and `device/new.sh` have only run against a simulated console.
-- **not xcopy on the device.** Played only on a computer so far. Check the buttons, the speed of the animations, and loading between rounds. In Hard, check that three seconds a view is enough on the small screen.
-- **meet between two consoles.** One console has shaken hands over Bluetooth, but no two have met. Check that the signal cutoff feels right, and that Bluetooth gamepads still reconnect after leaving meet.
-- **Video on the device.** Playback speed and seamless repeats are untested on real hardware.
-- **Text size.** Chosen from the pixel density, not from looking at the screen.
+- **Writing a card with `tools/make_card.py`.** It has only been tested on a virtual disk.
+- **meet between two consoles.** One console has shaken hands over Bluetooth, but no two have met. Check that the signal cutoff feels right.
+- **Battery life** with the lid closed.
 
 ## Possible future work
 
+- **Identity:** a key made by each console, and a list of the ones we made with their edition numbers.
+- **Signed updates** from the owner page.
+- **A Wi-Fi screen.** Networks can only be added over SSH now.
 - **Wallet import** on the owner page.
-- **Unique passwords.** All consoles use Batocera's default password, which is a risk on Wi-Fi. Batocera can generate one per device (`system.security.enabled`).

@@ -5,7 +5,7 @@
 const SCREEN = [720, 480];
 const STILL_BOX = [SCREEN[0] * 2, SCREEN[1] * 2]; // sharp when zoomed in
 const PIXEL_ART_MAX = 256; // this small, it's scaled with hard edges
-const MIN_SECONDS = 120; // the console's viewer closes when a video ends, so short ones repeat
+const MIN_SECONDS = 120; // short videos repeat up to this, so the console seldom starts one over
 const MAX_SECONDS = 600;
 const MOTION = /\.(gif|mp4|mov|webm|m4v|mkv)$/i;
 const STILLS = /\.(png|jpe?g|webp|bmp|avif)$/i;
@@ -53,9 +53,8 @@ function show(state) {
 	const facts = [`${count} ${count === 1 ? "work" : "works"}`, `${size(state.free)} free`];
 	if (state.battery !== null) facts.push(`battery ${state.battery}%`);
 	say(facts.join(" / "));
-	$("versions").textContent = [state.software && `Art Console ${state.software}`, state.batocera && `Batocera ${state.batocera}`].filter(Boolean).join(" / ");
+	$("versions").textContent = state.software && `Art Console ${state.software}`;
 	$("empty").hidden = count > 0;
-	showUpdate(state);
 
 	// Keep the rows there already are, so typing in one isn't interrupted.
 	const rows = new Map([...$("works").children].map(row => [row.dataset.id, row]));
@@ -113,7 +112,7 @@ function ask(title, text, yes) {
 const RESETS = {
 	scores: ["Clear scores?", "This deletes all high scores in not xcopy.", "Clear scores"],
 	art: ["Remove all art?", "This deletes all art from the console. The original files on your computer are not affected.", "Remove all art"],
-	everything: ["Reset everything?", "This deletes all art, scores, your Meet profile and friends, and saved Wi-Fi networks. It cannot be undone. Restart the console when it finishes.", "Reset everything"],
+	everything: ["Reset everything?", "This deletes all art, scores, your Meet profile and friends, and saved Wi-Fi networks. It cannot be undone.", "Reset everything"],
 };
 for (const button of document.querySelectorAll("[data-reset]"))
 	button.addEventListener("click", async () => {
@@ -206,7 +205,7 @@ async function convertMotion(file, job) {
 	};
 	ffmpeg.on("log", onLog);
 	ffmpeg.on("progress", onProgress);
-	const made = ["once.mp4", "work.mp4", "poster.jpg", "preview.mp4"];
+	const made = ["once.mp4", "work.mp4", "poster.jpg"];
 	const input = `/in/input${file.name.match(/\.\w+$/)[0].toLowerCase()}`;
 	try {
 		// Read from the computer as it goes, not all into memory.
@@ -232,14 +231,12 @@ async function convertMotion(file, job) {
 			"-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-profile:v", "main", "-maxrate", "8M", "-bufsize", "8M",
 			...(sound ? ["-c:a", "aac", "-b:a", "128k", "-ac", "2"] : ["-an"]), "-movflags", "+faststart", "once.mp4");
 		length = 0;
-		// The list on the console plays without sound, so it needs a copy that has none.
-		if (sound) await run("-i", "once.mp4", "-an", "-c", "copy", "-movflags", "+faststart", "preview.mp4");
 		const repeats = seconds > 0 && seconds < MIN_SECONDS ? Math.ceil(MIN_SECONDS / seconds) - 1 : 0;
 		if (repeats) await run("-stream_loop", String(repeats), "-i", "once.mp4", "-c", "copy", "-movflags", "+faststart", "work.mp4");
 		else await ffmpeg.rename("once.mp4", "work.mp4");
 		await run("-i", "work.mp4", "-frames:v", "1", "-q:v", "2", "poster.jpg");
 		const files = {};
-		for (const name of ["work.mp4", "poster.jpg", ...(sound ? ["preview.mp4"] : [])]) files[name] = new Blob([await ffmpeg.readFile(name)]);
+		for (const name of ["work.mp4", "poster.jpg"]) files[name] = new Blob([await ffmpeg.readFile(name)]);
 		return files;
 	} finally {
 		ffmpeg.off("log", onLog);
@@ -331,7 +328,6 @@ function add(file, web = null) {
 }
 
 function addAll(files, folders = []) {
-	if (updating) return say("Wait until the update has finished.", true);
 	for (const { name, files: inside } of folders) {
 		if (inside.some(({ path }) => /^index\.html?$/i.test(path))) add({ name }, inside);
 		else say(`${name} has no index.html, so it is not an HTML work. To add art from a folder, drop the files themselves.`, true);
@@ -357,97 +353,6 @@ addEventListener("drop", event => {
 });
 addEventListener("beforeunload", event => { if (waiting) event.preventDefault(); });
 
-// ------------------------------------------------------------------ updates
-// The console has no internet, so this page downloads the update and passes it on. The console checks
-// who signed it.
-let latest = null, asked = false, updating = false;
-
-function showUpdate(state) {
-	$("software").hidden = !state.update;
-	if (!state.update || updating) return;
-	if (state.update.installing) {
-		return void watchUpdate("").catch(error => {
-			updating = false;
-			$("update-pick").disabled = false;
-			updateSays(plain(error));
-		});
-	}
-	if (!asked) {
-		asked = true;
-		lookForUpdate(state.update.from);
-	}
-}
-
-function updateSays(text, offer = false) {
-	$("update-says").textContent = text;
-	$("update-now").hidden = !offer;
-}
-
-async function lookForUpdate(from) {
-	updateSays("Checking for updates");
-	try {
-		const answer = await fetch(`${from}latest.json`, { cache: "no-store", referrerPolicy: "no-referrer" });
-		if (answer.status === 404) return updateSays("Up to date."); // none published yet
-		if (!answer.ok) throw new Error();
-		const found = await answer.json();
-		// The same commit can be a pre-release first, so its version is what's different.
-		if (found.version === now.software || !(found.built >= now.update.built)) return updateSays("Up to date.");
-		latest = found;
-		const failed = now.update.result;
-		if (failed && !failed.ok && failed.version === found.version) return updateSays(failed.problem, true);
-		updateSays([`Update available: ${found.version}.`, found.notes].filter(Boolean).join(" "), true);
-	} catch {
-		updateSays("Could not check for updates. This computer may be offline.");
-	}
-}
-
-async function sendUpdate(getFile) {
-	if (updating || waiting) return say("Wait until the files above have finished.", true);
-	if (!await ask("Install update?", "The console restarts its menu when it finishes. Your art, scores and friends are kept. Keep the console plugged in and awake.", "Install")) return;
-	updating = true;
-	$("update-pick").disabled = true;
-	const before = now.software;
-	try {
-		const file = await getFile();
-		if (file.size > now.update.biggest) throw new Error("This is not an Art Console update.");
-		await send("api/update", file, sent => updateSays(`Uploading: ${Math.round(sent / file.size * 100)}%`));
-		await watchUpdate(before);
-	} catch (error) {
-		updating = false;
-		$("update-pick").disabled = false;
-		updateSays(plain(error), Boolean(latest));
-	}
-}
-
-// The page's own server restarts partway, so not getting an answer is expected.
-async function watchUpdate(before) {
-	updating = true;
-	$("update-pick").disabled = true;
-	updateSays("Installing. Keep the console plugged in and awake.");
-	const end = Date.now() + 180000;
-	while (Date.now() < end) {
-		await new Promise(done => setTimeout(done, 1500));
-		const state = await call("api/state").catch(() => null);
-		if (!state || state.update?.installing) continue;
-		if (before && state.update?.result?.ok === false) throw new Error(state.update.result.problem);
-		return location.reload(); // for the new page
-	}
-	throw new Error("The console did not respond. Restart it, then reload this page.");
-}
-
-$("update-now").addEventListener("click", () => sendUpdate(async () => {
-	updateSays("Downloading");
-	const answer = await fetch(now.update.from + encodeURIComponent(latest.file), { referrerPolicy: "no-referrer" }).catch(() => null);
-	if (!answer?.ok) throw new Error("Could not download the update. Check this computer's internet connection.");
-	return answer.blob();
-}));
-$("update-pick").addEventListener("click", () => $("update-file").click());
-$("update-file").addEventListener("change", event => {
-	const [file] = event.target.files;
-	event.target.value = "";
-	if (file) sendUpdate(() => file);
-});
-
 load();
 // It notices when the console is unplugged, and when it's back.
-setInterval(() => { if (!document.hidden && !waiting && !updating) load(); }, 10000);
+setInterval(() => { if (!document.hidden && !waiting) load(); }, 10000);

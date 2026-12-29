@@ -3,9 +3,10 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow>=11"]
 # ///
-"""Turn a folder of art into an EmulationStation "system".
+"""Turn a folder of art into files the console can show, and a list of them.
 
     uv run tools/build_collection.py            # collection/ -> build/art/
+    python3 tools/send_art.py                   # build/art/ -> the console on the cable
 
 Every image, GIF and video in the source folder becomes one entry. Titles come
 from the filename unless collection.toml says otherwise (see
@@ -14,7 +15,7 @@ collection.example.toml). Needs ffmpeg and ffprobe on PATH for GIFs and videos.
 SVG and HTML files, and folders with an index.html, are skipped. The owner's page
 turns those into pictures and videos.
 
-The owner's page converts by the same rules, in device/page/www/app.js. Change
+The owner's page converts by the same rules, in page/www/app.js. Change
 them together.
 """
 
@@ -31,10 +32,10 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 SCREEN = (720, 480)
-# Stills are kept at up to 2x the screen so zooming in the viewer stays sharp.
+# Stills are kept at up to 2x the screen.
 STILL_BOX = (SCREEN[0] * 2, SCREEN[1] * 2)
 # At or below this size a still is treated as pixel art: scaled up by whole
-# numbers with hard edges, instead of being blurred by the launcher.
+# numbers with hard edges, instead of being blurred by the menu.
 PIXEL_ART_MAX = 256
 
 STILLS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
@@ -142,8 +143,8 @@ def probe(src: Path) -> tuple[float, bool, int]:
 
 def convert_motion(
     src: Path, out_dir: Path, images: Path, slug: str, min_seconds: float
-) -> tuple[Path, Path, Path]:
-    """Return the work, its still, and the video the list plays beside its name."""
+) -> tuple[Path, Path]:
+    """Return the work, and a still of it for the menu."""
     out, poster = out_dir / f"{slug}.mp4", images / f"{slug}.jpg"
     seconds, has_audio, longest = probe(src)
     scaler = "neighbor" if longest <= PIXEL_ART_MAX else "lanczos"
@@ -165,17 +166,7 @@ def convert_motion(
         "-maxrate", "8M", "-bufsize", "8M",
         *audio, "-movflags", "+faststart", str(once),
     )  # fmt: skip
-    # The list plays works silently. The console may remember that a video was
-    # muted and keep the work silent when it is opened, so rather than muting it,
-    # give the list a copy without sound. The list repeats it by itself.
-    preview = out
-    if has_audio:
-        preview = images / f"{slug}.mp4"
-        run(
-            "ffmpeg", "-y", "-v", "error", "-i", str(once), "-an", "-c", "copy",
-            "-movflags", "+faststart", str(preview),
-        )  # fmt: skip
-    # Batocera's viewer closes when a video ends, so short loops are repeated.
+    # Short loops are repeated, so the console seldom starts one over.
     # Copying the encoded frames keeps this quick.
     if 0 < seconds < min_seconds:
         repeats = math.ceil(min_seconds / seconds) - 1
@@ -187,7 +178,7 @@ def convert_motion(
     else:
         once.rename(out)
     run("ffmpeg", "-y", "-v", "error", "-i", str(out), "-frames:v", "1", "-q:v", "2", str(poster))
-    return out, poster, preview
+    return out, poster
 
 
 def add_entry(
@@ -196,7 +187,6 @@ def add_entry(
     work: dict,
     media: Path,
     poster: Path | None,
-    preview: Path | None,
     root: Path,
 ) -> None:
     game = ET.SubElement(gamelist, "game")
@@ -208,11 +198,8 @@ def add_entry(
     put("path", f"./{media.relative_to(root).as_posix()}")
     put("name", work["title"])
     put("sortname", f"{number:03d}")  # keeps collection.toml's order
-    put("desc", work.get("notes"))
     put("image", f"./{(poster or media).relative_to(root).as_posix()}")
-    if preview:
-        put("video", f"./{preview.relative_to(root).as_posix()}")
-    # EmulationStation has fixed field names; the theme relabels these.
+    # The console's list has these names for them.
     put("developer", work.get("artist"))
     put("genre", work.get("medium"))
     if year := work.get("year"):
@@ -252,12 +239,11 @@ def main() -> None:
         work = {"title": title_from(src), **defaults, **works.get(name, {})}
         slug = f"{number:03d}-{slugify(work['title'])}"
         print(f"{number:3d}/{len(art)}  {work['title']}")
-        preview = None
         if src.suffix.lower() in MOTION:
-            media, poster, preview = convert_motion(src, root, root / "images", slug, args.min_seconds)
+            media, poster = convert_motion(src, root, root / "images", slug, args.min_seconds)
         else:
             media, poster = convert_still(src, root, slug), None
-        add_entry(gamelist, number, work, media, poster, preview, root)
+        add_entry(gamelist, number, work, media, poster, root)
 
     ET.indent(gamelist, space="\t")
     ET.ElementTree(gamelist).write(root / "gamelist.xml", encoding="utf-8", xml_declaration=True)
