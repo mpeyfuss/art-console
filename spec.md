@@ -40,7 +40,7 @@ The spec sheet from marcopeyfuss.com: black on white, one line weight, Host Grot
 | Stills | PNG or JPEG, up to 1440×960 so zooming stays sharp |
 | Stills 256px or smaller | Treated as pixel art: scaled by whole numbers with hard edges |
 | GIFs and videos | H.264 MP4 at up to 720×480, 30 fps |
-| Generative HTML or SVG | Runs live in its own browser (`tools/build_browser.py`), listed in Art |
+| SVG and HTML | Converted on the owner page to a still or a video of up to 20 seconds, repeated like other videos |
 
 ## Games
 
@@ -79,6 +79,7 @@ The source is in `device/page/`. It is installed in `/userdata/system/art-consol
 - **Address:** the console serves the page at `http://10.10.10.10` and assigns `10.10.10.9` to the computer over DHCP. It does not advertise a route or DNS servers, so the computer keeps its own internet connection.
 - **DHCP retry:** a computer that was connected before the service started may have stopped requesting an address. After 20 seconds without a request, the console drops the link briefly to trigger a new one. It does not do this while a script is connected.
 - **Conversion runs in the browser**, using canvas for images and ffmpeg.wasm for GIFs and videos. The console has 1 GB of memory and a slow CPU. ffmpeg.wasm (35 MB) is served from the console, so no internet access is needed.
+- **SVG and HTML works** are converted in the browser too (`www/convert.js`). The console serves an HTML work from port 81, which browsers treat as a different website, so its code cannot reach the page. `www/capture.js` runs inside the work and replaces its clock: while capturing, time moves one frame at a time, so slow works still make smooth video. Works used to run live on the console, which took a 600 MB browser and was slow.
 - **Access:** the server accepts requests only from the USB address, checks the Host header, and requires a custom header on changes to block requests from other websites. There is no password, so anyone with the console and a cable has access.
 - **Storage:** the page reads and writes the same `gamelist.xml` files as EmulationStation. There is no separate database.
 - **Safari on Macs:** macOS blocks other browsers from local addresses until the user grants Local Network permission. The on-screen instructions recommend Safari.
@@ -103,6 +104,7 @@ Pushing a version tag starts a GitHub Actions workflow that builds and signs an 
 
 - **USB after sleep.** USB works, and Wi-Fi stays connected alongside it. Reconnecting after sleep is untested.
 - **Owner page on a console.** A Mac gets an address and loads the page. Still to test: menu refresh after changes, conversion in Safari and Firefox, and Windows.
+- **SVG and HTML works on a console.** Conversion works in Chrome and in Safari's engine on a computer, but has not been tried over the cable.
 - **Flashing a card.** `tools/make_card.py` has only been tested on a virtual disk.
 - **Updates on hardware.** Tested in a Linux container, including power loss and rollback, but not on a console.
 - **Setup and upgrades on hardware.** `device/upgrade.sh` and `device/new.sh` have only run against a simulated console.
@@ -114,5 +116,4 @@ Pushing a version tag starts a GitHub Actions workflow that builds and signs an 
 ## Possible future work
 
 - **Wallet import** on the owner page.
-- **HTML and SVG on the owner page.** This requires the browser from `tools/build_browser.py` (600 MB) on every console, and HTML currently runs slowly.
 - **Unique passwords.** All consoles use Batocera's default password, which is a risk on Wi-Fi. Batocera can generate one per device (`system.security.enabled`).

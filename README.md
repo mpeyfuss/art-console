@@ -15,7 +15,7 @@ See `spec.md` for design decisions and untested areas.
 
 ## Buttons
 
-**A** opens, confirms or interacts. **B** goes back or closes. The games label X and Y on screen. **Function + Start** closes any game or HTML/SVG work.
+**A** opens, confirms or interacts. **B** goes back or closes. The games label X and Y on screen. **Function + Start** closes any game.
 
 ## Owner page
 
@@ -30,7 +30,7 @@ Files are converted in the browser, so the console does not need internet access
 - The page is only available over USB, not over Wi-Fi.
 - On a Mac, other browsers fail with `ERR_ADDRESS_UNREACHABLE` until they have Local Network permission. Allow it when prompted, or in **System Settings > Privacy & Security > Local Network**, then reload.
 - Videos can be up to 10 minutes long.
-- HTML and SVG files are not supported on the page. Add them from this repository, as described below.
+- SVG and HTML works are converted to a still or an animation. See [SVG and HTML works](#svg-and-html-works).
 - Restart the console after **Reset everything**.
 - **Software** on the page shows available updates and installs them. See [Publish updates](#publish-updates).
 
@@ -40,11 +40,21 @@ To develop the page without a console, serve it at http://127.0.0.1:8010 with `b
 tools/build_page.py && mkdir -p build/page-test && python3 build/page/server.py --test build/page-test
 ```
 
+### SVG and HTML works
+
+The console only shows images and videos. An SVG that does not move becomes an image right away. For anything else, the page runs the work and asks for a **Still** or an **Animation** of 5, 10 or 20 seconds. It is captured from the moment you select **Convert**, without sound.
+
+- For an HTML work with several files, drop the folder that has its `index.html`.
+- Enter **URL parameters**, such as `seed=123`, if the work needs them, then select **Restart**.
+- Canvas, WebGL, SVG and images are captured. Text and CSS effects are not: record the screen and add the video instead.
+- A page that only shows a GIF becomes that GIF.
+- Works run on the owner's computer and can use its internet connection. They cannot change anything on the console.
+
 ## Add art from this repository
 
-Use this for your own console, or to ship a console with art installed. Requires [uv](https://docs.astral.sh/uv/), ffmpeg for GIFs and videos, and Google Chrome for HTML and SVG.
+Use this for your own console, or to ship a console with art installed. Requires [uv](https://docs.astral.sh/uv/) and ffmpeg for GIFs and videos.
 
-1. Put images, GIFs, videos, SVGs and HTML in `collection/`. It is ignored by git.
+1. Put images, GIFs and videos in `collection/`. It is ignored by git. SVG and HTML works are skipped: add those on the owner page.
 2. Optional: copy `collection.example.toml` to `collection/collection.toml` to set titles, artists, years and order.
 3. Build it:
 
@@ -61,28 +71,6 @@ device/deploy.sh art
 Batocera's viewer closes when a video ends, so videos shorter than two minutes are looped to at least that length. Use `--min-seconds` to change it.
 
 Videos play sound full screen and are muted in the list. This requires **Start > Sound Settings > Enable Video Preview Audio**, which `device/deploy.sh settings` turns on.
-
-### HTML and SVG
-
-HTML and SVG works run live on the console and are listed in Art. Batocera does not include a browser, so build one first. It uses [Cog](https://github.com/Igalia/cog) from Debian packages. `device/deploy.sh art` installs it when needed (600 MB).
-
-```bash
-uv run tools/build_browser.py
-```
-
-- A work is a single `.svg` or `.html` file, or a folder with an `index.html` and its assets.
-- **B** or **Function + Start** closes a work.
-- The background is black unless the work sets its own. Set `background = "white"` in `collection.toml` to change it.
-- SVGs fill the screen. Pages with a fixed size of up to four times the screen are scaled down to fit. To override the detected size, set `size = [1000, 1000]`. To disable scaling, set `size = [720, 480]`.
-- Buttons are available as a gamepad or as keys: the D-pad is the arrow keys, A is X, X is Space, Y is Z, Start is Enter and Select is Escape.
-- A also clicks the center of the work.
-- To pass URL parameters, set `query = "seed=123"` in `collection.toml`.
-- Audio is blocked until the first button press. The speaker has little low-frequency output.
-- Works can use the network. The build output lists the ones that do.
-- Not supported: MP4 video inside a page, and system fonts other than DejaVu.
-- Only add works you trust. The browser runs without a sandbox.
-
-To debug, run `device/browser.sh`. It runs test pages, saves screenshots, frame rates and logs to `build/browser/test/`, and adds a **Web** system with those pages. The next `device/deploy.sh` removes that system. `device/browser.sh remove` uninstalls the browser.
 
 ## not xcopy
 

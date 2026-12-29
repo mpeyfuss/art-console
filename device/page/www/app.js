@@ -272,8 +272,11 @@ const send = (path, blob, onProgress) => new Promise((done, fail) => {
 	request.send(blob);
 });
 
+const newToken = () => [...crypto.getRandomValues(new Uint8Array(8))].map(n => n.toString(16).padStart(2, "0")).join("");
+
 let adding = Promise.resolve(), waiting = 0;
-function add(file) {
+/** Convert and add one file, or a web work made of several. */
+function add(file, web = null) {
 	const row = document.createElement("li");
 	const name = Object.assign(document.createElement("span"), { className: "name", textContent: file.name });
 	const says = Object.assign(document.createElement("span"), { className: "says", textContent: "Waiting" });
@@ -285,6 +288,7 @@ function add(file) {
 		say: text => says.textContent = text,
 		progress: part => row.style.setProperty("--done", part),
 		check: () => { if (stopped) throw new Error("Canceled."); },
+		stop: () => stopped = true,
 	};
 	stop.addEventListener("click", () => {
 		if (stop.textContent === "Dismiss") return row.remove();
@@ -298,19 +302,20 @@ function add(file) {
 		if (stopped) return;
 		running = true;
 		try {
-			const files = MOTION.test(file.name) ? await convertMotion(file, job) : await convertStill(file);
+			const source = web ? await convertWeb(file.name, web, job) : file;
+			const files = MOTION.test(source.name) ? await convertMotion(source, job) : await convertStill(source);
 			job.check();
 			running = false;
 			stop.hidden = true;
 			job.say("Uploading");
-			const token = [...crypto.getRandomValues(new Uint8Array(8))].map(n => n.toString(16).padStart(2, "0")).join("");
+			const token = newToken();
 			const total = Object.values(files).reduce((sum, blob) => sum + blob.size, 0);
 			let sent = 0;
 			for (const [part, blob] of Object.entries(files)) {
 				await send(`api/files/${token}/${part}`, blob, loaded => job.progress(0.8 + 0.2 * (sent + loaded) / total));
 				sent += blob.size;
 			}
-			const title = file.name.replace(/\.\w+$/, "").replace(/[_\s]+/g, " ").trim();
+			const title = file.name.replace(/\.[a-z]\w+$/i, "").replace(/[_\s]+/g, " ").trim();
 			show(await post("api/add", { token, title, artist: remembered() }));
 			row.remove();
 		} catch (error) {
@@ -325,11 +330,16 @@ function add(file) {
 	}).finally(() => waiting--);
 }
 
-function addAll(files) {
+function addAll(files, folders = []) {
 	if (updating) return say("Wait until the update has finished.", true);
+	for (const { name, files: inside } of folders) {
+		if (inside.some(({ path }) => /^index\.html?$/i.test(path))) add({ name }, inside);
+		else say(`${name} has no index.html, so it is not an HTML work. To add art from a folder, drop the files themselves.`, true);
+	}
 	for (const file of files) {
 		if (MOTION.test(file.name) || STILLS.test(file.name)) add(file);
-		else say(/\.(svg|html?)$/i.test(file.name) ? `${file.name}: HTML and SVG files are not supported yet.` : `${file.name} is not a supported file type.`, true);
+		else if (WEB.test(file.name)) add(file, [{ path: file.name, file }]);
+		else say(`${file.name} is not a supported file type.`, true);
 	}
 }
 
@@ -343,7 +353,7 @@ addEventListener("dragleave", event => { if (!event.relatedTarget) $("drop").cla
 addEventListener("drop", event => {
 	event.preventDefault();
 	$("drop").classList.remove("over");
-	addAll([...event.dataTransfer.files]);
+	dropped(event.dataTransfer).then(({ files, folders }) => addAll(files, folders)).catch(error => say(plain(error), true));
 });
 addEventListener("beforeunload", event => { if (waiting) event.preventDefault(); });
 

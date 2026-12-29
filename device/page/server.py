@@ -12,6 +12,7 @@ browser (www/app.js), so all this does is keep the files and the lists Emulation
 import fcntl
 import io
 import json
+import mimetypes
 import os
 import re
 import shutil
@@ -30,6 +31,7 @@ from urllib.parse import unquote, urlsplit
 
 HERE = Path(__file__).resolve().parent
 CONSOLE, COMPUTER = "10.10.10.10", "10.10.10.9"  # a network of just these two
+WORKS = 81  # the port that HTML works run on while they're converted
 MASK, PREFIX = "255.255.255.252", 30
 ADAPTER = "02:ac:02:"  # how usb/boot-custom.sh begins the address of the console's end
 
@@ -55,9 +57,10 @@ TYPES = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
 }
+# {works} is where HTML works run. A browser treats another port as another website.
 POLICY = (
-    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; "
-    f"connect-src 'self' {UPDATES}; img-src 'self' blob:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src {works}; "
+    f"connect-src 'self' blob: {UPDATES}; img-src 'self' blob:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
 )
 
 
@@ -85,16 +88,16 @@ def year_of(value: object) -> str:
 
 
 class Library:
-    """Art's two lists: "art" for pictures and videos, "art-live" for pieces that run in the browser."""
+    """The pictures and videos in Art, and the list EmulationStation reads."""
 
     def __init__(self, userdata: Path):
         self.userdata = userdata
-        self.roots = {kind: userdata / "roms" / kind for kind in ("art", "art-live")}
+        self.root = userdata / "roms" / "art"
         self.incoming = userdata / "system" / "art-console" / "incoming"
         self.lock = threading.RLock()
 
-    def read(self, kind: str) -> ET.Element:
-        file = self.roots[kind] / "gamelist.xml"
+    def read(self) -> ET.Element:
+        file = self.root / "gamelist.xml"
         try:
             return ET.parse(file).getroot()
         except FileNotFoundError:
@@ -104,10 +107,8 @@ class Library:
             file.replace(file.with_suffix(".broken"))
             return ET.Element("gameList")
 
-    def write(self, kind: str, games: ET.Element) -> None:
-        root = self.roots[kind]
-        if not root.is_dir() and not len(games):
-            return
+    def write(self, games: ET.Element) -> None:
+        root = self.root
         (root / "images").mkdir(parents=True, exist_ok=True)
         (root / ".art-console").touch()  # so deploy.sh knows the folder is ours
         ET.indent(games, "\t")
@@ -118,44 +119,41 @@ class Library:
     def entries(self) -> list[tuple[str, ET.Element]]:
         """Every work, in the order the console shows them."""
         found = []
-        for kind in self.roots:
-            for game in self.read(kind).findall("game"):
-                name = (game.findtext("path") or "").removeprefix("./")
-                if name and name != EMPTY and (self.roots[kind] / name).is_file():
-                    found.append((f"{kind}/{name}", game))
+        for game in self.read().findall("game"):
+            name = (game.findtext("path") or "").removeprefix("./")
+            if name and name != EMPTY and (self.root / name).is_file():
+                found.append((name, game))
         return sorted(found, key=lambda e: (e[1].findtext("sortname") or "~", e[0]))
 
     def works(self) -> list[dict]:
         out = []
-        for work_id, game in self.entries():
-            kind, name = work_id.split("/", 1)
+        for name, game in self.entries():
             image = (game.findtext("image") or "").removeprefix("./")
             out.append(
                 {
-                    "id": work_id,
+                    "id": name,
                     "title": game.findtext("name") or name,
                     "artist": game.findtext("developer") or "",
                     "year": (game.findtext("releasedate") or "")[:4],
-                    "kind": "live" if kind == "art-live" else "video" if name.endswith(".mp4") else "picture",
-                    "image": f"/art/{kind}/{image}" if image else None,
+                    "kind": "video" if name.endswith(".mp4") else "picture",
+                    "image": f"/art/{image}" if image else None,
                 }
             )
         return out
 
     def change(self, edit) -> None:
         """Run edit(work_id, game) on every work, and save. It returns False to take one off."""
-        for kind in self.roots:
-            games = self.read(kind)
-            for game in games.findall("game"):
-                name = (game.findtext("path") or "").removeprefix("./")
-                if name != EMPTY and edit(f"{kind}/{name}", game) is False:
-                    games.remove(game)
-            self.write(kind, games)
+        games = self.read()
+        for game in games.findall("game"):
+            name = (game.findtext("path") or "").removeprefix("./")
+            if name != EMPTY and edit(name, game) is False:
+                games.remove(game)
+        self.write(games)
 
     def touched(self) -> None:
         """Remember that the art was changed here, so deploy.sh doesn't replace it by accident."""
-        if self.roots["art"].is_dir():
-            (self.roots["art"] / ".changed-by-owner").touch()
+        if self.root.is_dir():
+            (self.root / ".changed-by-owner").touch()
 
     def number(self) -> None:
         order = {work_id: i for i, (work_id, _) in enumerate(self.entries(), 1)}
@@ -174,7 +172,7 @@ class Library:
             raise Problem("Upload incomplete. Try again.")
         title, artist, year = clean(title) or "Untitled", clean(artist), year_of(year)
         with self.lock:
-            root = self.roots["art"]
+            root = self.root
             (root / "images").mkdir(parents=True, exist_ok=True)
             base = slug = slugify(title)
             count = 2
@@ -189,7 +187,7 @@ class Library:
                     video = root / "images" / f"{slug}.mp4"
                     os.replace(sent["preview.mp4"], video)
             os.replace(work, media)
-            games = self.read("art")
+            games = self.read()
             game = ET.SubElement(games, "game")
             put(game, "path", f"./{media.name}")
             put(game, "name", title)
@@ -198,7 +196,7 @@ class Library:
             put(game, "video", video and f"./{video.relative_to(root).as_posix()}")
             put(game, "developer", artist)
             put(game, "releasedate", year and f"{year}0101T000000")
-            self.write("art", games)
+            self.write(games)
             self.number()
             self.touched()
             self.show_hint()
@@ -233,19 +231,11 @@ class Library:
             self.must_have(ids)
             doomed = {work_id: game for work_id, game in self.entries() if work_id in ids}
             self.change(lambda work_id, _: work_id not in doomed)
-            for work_id, game in doomed.items():
-                kind, name = work_id.split("/", 1)
-                root = self.roots[kind].resolve()
-                names = [name, game.findtext("image"), game.findtext("video")]
-                if kind == "art-live":
-                    names += [f"{name}.keys", f"pieces/{Path(name).stem}"]
-                for each in filter(None, names):
+            root = self.root.resolve()
+            for name, game in doomed.items():
+                for each in filter(None, (name, game.findtext("image"), game.findtext("video"))):
                     path = (root / each).resolve()
-                    if root not in path.parents:
-                        continue  # the list pointed somewhere else
-                    if path.is_dir():
-                        shutil.rmtree(path, ignore_errors=True)
-                    else:
+                    if root in path.parents and not path.is_dir():  # the list could point somewhere else
                         path.unlink(missing_ok=True)
             self.number()
             self.touched()
@@ -258,9 +248,9 @@ class Library:
     def show_hint(self) -> None:
         """With no art, show how to add some. An empty Art would drop off the home screen."""
         with self.lock:
-            games = self.read("art")
+            games = self.read()
             old = [g for g in games.findall("game") if (g.findtext("path") or "") == f"./{EMPTY}"]
-            hint = self.roots["art"] / EMPTY
+            hint = self.root / EMPTY
             if self.entries():
                 hint.unlink(missing_ok=True)
                 if not old:
@@ -277,7 +267,7 @@ class Library:
                 put(game, "name", "Add your art")
                 put(game, "desc", f"Connect to a computer and open {CONSOLE}")
                 put(game, "image", f"./{EMPTY}")
-            self.write("art", games)
+            self.write(games)
 
 
 def put(game: ET.Element, tag: str, value: object) -> None:
@@ -502,7 +492,7 @@ def reset(library: Library, menu: Menu, what: str) -> None:
                 subprocess.run(["sync"], check=False)
                 subprocess.run(["mount", "-o", "remount,ro", "/boot"], check=False)
         # A builder can load art on it again without being warned.
-        (library.roots["art"] / ".changed-by-owner").unlink(missing_ok=True)
+        (library.root / ".changed-by-owner").unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------- the page
@@ -512,6 +502,7 @@ class Handler(BaseHTTPRequestHandler):
     library: Library
     menu: Menu
     updates: Updates
+    works: str
     hosts: tuple[str, ...]
     clients: tuple[str, ...]
     timeout = 60
@@ -524,13 +515,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
-        self.send_header("Content-Security-Policy", POLICY)
+        self.send_header("Content-Security-Policy", POLICY.format(works=self.works))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
     def json(self, data: object, status: int = 200) -> None:
         self.reply(status, json.dumps(data).encode(), "application/json")
+
+    def state(self) -> dict:
+        return {**state(self.library, self.updates), "works_at": self.works}
 
     def allowed(self, changes: bool) -> bool:
         # The Host check stops a website from pointing its own name here, and the header one stops it
@@ -550,15 +544,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = unquote(urlsplit(self.path).path)
         if path == "/api/state":
-            return self.json(state(self.library, self.updates))
+            return self.json(self.state())
         root, name = HERE / "www", path.lstrip("/") or "index.html"
-        for kind, folder in self.library.roots.items():
-            if path.startswith(f"/art/{kind}/"):
-                root, name = folder, path.removeprefix(f"/art/{kind}/")
+        if path.startswith("/art/"):
+            root, name = self.library.root, path.removeprefix("/art/")
         try:
             file = (root / name).resolve()
             fine = root.resolve() in file.parents and file.is_file() and file.suffix in TYPES
-            # A piece's own pages must never run here. Only its picture is shown.
+            # Nothing in the art folder may run here. Only its pictures are shown.
             if root.name != "www" and file.suffix not in (".png", ".jpg"):
                 fine = False
         except (OSError, ValueError):
@@ -576,6 +569,9 @@ class Handler(BaseHTTPRequestHandler):
             parts = urlsplit(self.path).path.split("/")
             if parts[1:] == ["api", "update"]:
                 self.receive_update()
+                return self.json({})
+            if parts[1:3] == ["api", "work"] and len(parts) > 4:
+                self.receive_work(parts[3], unquote("/".join(parts[4:])))
                 return self.json({})
             if len(parts) != 5 or parts[1:3] != ["api", "files"] or parts[4] not in FILES:
                 raise Problem("Unsupported file type.")
@@ -601,6 +597,17 @@ class Handler(BaseHTTPRequestHandler):
             self.updates.install(file)
         finally:
             self.updates.lock.release()
+
+    def receive_work(self, token: str, name: str) -> None:
+        """One file of an HTML work, to run in the owner's browser while it's converted."""
+        folder = self.library.upload_folder(token)
+        file = (folder / name).resolve()
+        if folder.resolve() not in file.parents or len(name) > 400:
+            raise Problem("Invalid upload. Reload the page and try again.")
+        if self.headers.get("Content-Length") == "0":
+            file.parent.mkdir(parents=True, exist_ok=True)
+            return file.write_bytes(b"")
+        self.save(file)
 
     def size(self) -> int:
         try:
@@ -658,16 +665,68 @@ class Handler(BaseHTTPRequestHandler):
                 library.reorder([str(i) for i in sent["ids"]])
             elif action == "/api/remove":
                 library.remove([str(sent["id"])])
+            elif action == "/api/work/done":
+                shutil.rmtree(library.upload_folder(str(sent["token"])), ignore_errors=True)
+                return self.json({})
             elif action == "/api/reset":
                 reset(library, self.menu, str(sent["what"]))
             else:
                 return self.json({"problem": "Not found"}, 404)
             self.menu.refresh()
-            self.json(state(library, self.updates))
+            self.json(self.state())
         except Problem as problem:
             self.json({"problem": str(problem)}, 400)
         except (ValueError, KeyError, TypeError, AttributeError):
             self.json({"problem": "Invalid request. Reload the page."}, 400)
+
+
+class WorkHandler(BaseHTTPRequestHandler):
+    """Serves an HTML work while it's converted, and nothing else.
+
+    A work is someone else's code. On a port of its own it can use its own files, but it can't read the
+    page or send it changes.
+    """
+
+    library: Library
+    page: str
+    hosts: tuple[str, ...]
+    clients: tuple[str, ...]
+    timeout = 60
+
+    def log_message(self, *args) -> None:
+        pass
+
+    def do_GET(self) -> None:
+        path = unquote(urlsplit(self.path).path)
+        body = None
+        if self.client_address[0] in self.clients and self.headers.get("Host") in self.hosts:
+            body = self.find(path)
+        self.send_response(404 if body is None else 200)
+        body = body or b""
+        self.send_header("Content-Type", TYPES.get(Path(path).suffix.lower()) or mimetypes.guess_type(path)[0] or "text/plain")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", f"frame-ancestors {self.page}")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def find(self, path: str) -> bytes | None:
+        if path == "/capture.js":
+            return (HERE / "www/capture.js").read_bytes()
+        token, _, name = path.lstrip("/").partition("/")
+        try:
+            folder = self.library.upload_folder(token).resolve()
+            file = (folder / name).resolve()
+            if folder not in file.parents or not file.is_file():
+                return None
+        except (Problem, OSError, ValueError):
+            return None
+        body = file.read_bytes()
+        if file.suffix.lower() in (".html", ".htm"):
+            # Before any script of its own, but after the doctype, which has to be first.
+            start = re.match(rb"\s*(<!doctype[^>]*>)?\s*(<html[^>]*>)?\s*(<head[^>]*>)?", body, re.IGNORECASE).end()
+            body = body[:start] + b'<script src="/capture.js"></script>' + body[start:]
+        return body
 
 
 class Server(ThreadingHTTPServer):
@@ -815,6 +874,15 @@ def main() -> None:
     address = ("127.0.0.1", 8010) if test else (CONSOLE, 80)
     Handler.hosts = ("127.0.0.1:8010",) if test else (CONSOLE,)
     Handler.clients = ("127.0.0.1",) if test else (COMPUTER, CONSOLE)
+    page = f"http://{Handler.hosts[0]}"
+    works = ("127.0.0.1", 8011) if test else (CONSOLE, WORKS)
+    Handler.works = "http://{}:{}".format(*works)
+    WorkHandler.library, WorkHandler.page = library, page
+    WorkHandler.hosts, WorkHandler.clients = ("{}:{}".format(*works),), Handler.clients
+    try:
+        threading.Thread(target=Server(works, WorkHandler).serve_forever, daemon=True).start()
+    except OSError as error:
+        print("works:", error, flush=True)  # the rest of the page still works
     if not test:
         threading.Thread(target=look_after_cable, daemon=True).start()
     Server(address, Handler).serve_forever()

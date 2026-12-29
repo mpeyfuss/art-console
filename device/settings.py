@@ -20,8 +20,7 @@ SETTINGS = {
     "VideoAudio": True,  # Video preview audio. Off would also mute videos opened full screen.
     "ShowBattery": "icon",  # Show battery status
     "CollectionSystemsAuto": "",  # The "All games" and "Favorites" rows
-    # A confirms and B goes back, as in our games. Batocera has them the other way around. Live
-    # works have the same buttons in browser/buttons.keys, so change both together.
+    # A confirms and B goes back, as in our games. Batocera has them the other way around.
     "InvertButtons": True,  # Switch confirm & cancel buttons in EmulationStation
     # In a list, left and right would jump to the next row of the home screen, and so would L2 and R2.
     "QuickSystemSelect": False,
@@ -30,8 +29,6 @@ SETTINGS = {
     # systems are sorted by. EmulationStation has no switch for that, but a sort it doesn't know
     # has no list, and falls back to sorting by name.
     "SortSystems": "name",
-    # List live works among the others, not in a folder.
-    "art.FolderViewMode": "never",
     "HiddenSystems": ";".join(
         sorted({s.findtext("name", "") for s in ET.parse(SYSTEMS).getroot().iter("system")} - SHOW - {""})
     ),

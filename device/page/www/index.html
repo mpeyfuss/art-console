@@ -14,9 +14,9 @@
 		</header>
 
 		<label id="drop">
-			<input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,video/webm,.m4v,.mkv">
+			<input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,video/webm,.m4v,.mkv,.svg,.html,.htm">
 			<strong>Drop files here</strong>
-			<span>or click to browse. Images, GIFs and videos up to 10 minutes.</span>
+			<span>or click to browse. Images, GIFs, SVGs and videos up to 10 minutes. For an HTML work with several files, drop its folder.</span>
 		</label>
 		<ul id="queue" aria-live="polite"></ul>
 
@@ -56,6 +56,29 @@
 		</form>
 	</dialog>
 
+	<dialog id="convert">
+		<form method="dialog">
+			<h2 id="convert-title"></h2>
+			<div id="convert-stage"></div>
+			<p>The console shows pictures and videos, so this work has to become one. It is captured from the moment you select Convert.</p>
+			<p id="convert-text" hidden>Text on this page is not captured.</p>
+			<fieldset>
+				<label><input type="radio" name="kind" value="still" checked> Still</label>
+				<label><input type="radio" name="kind" value="animation"> Animation</label>
+				<label>Length <select name="seconds"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="20">20 seconds</option></select></label>
+			</fieldset>
+			<fieldset id="convert-query">
+				<label>URL parameters <input name="query" placeholder="seed=123" autocomplete="off" spellcheck="false"></label>
+				<button type="button" id="convert-reload">Restart</button>
+			</fieldset>
+			<p id="convert-says" class="mono" role="status"></p>
+			<div class="buttons">
+				<button type="button" id="convert-cancel">Cancel</button>
+				<button value="yes" class="strong" autofocus>Convert</button>
+			</div>
+		</form>
+	</dialog>
+
 	<template id="work">
 		<li class="work">
 			<img alt="">
@@ -73,6 +96,7 @@
 	</template>
 
 	<script src="ffmpeg/ffmpeg.js"></script>
+	<script src="convert.js"></script>
 	<script src="app.js"></script>
 </body>
 </html>

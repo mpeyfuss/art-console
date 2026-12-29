@@ -8,9 +8,6 @@
 #   device/deploy.sh --to AC2 theme  a device with another name, or its address
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
-source "$ROOT/device/browser/install.sh"
-
-has_live_art() { compgen -G "$ROOT/build/art-live/*.sh" >/dev/null; }
 
 # Art isn't in the list: a console starts without any, and it's its owner's after that.
 parts=() replace=""
@@ -27,7 +24,6 @@ for part in "${parts[@]}"; do
 		echo "No built art. Run: uv run tools/build_collection.py" >&2
 		exit 1
 	fi
-	if [[ $part == art ]] && has_live_art; then need_browser; fi
 	if [[ $part == page ]]; then "$ROOT/tools/build_page.py"; fi
 	if [[ $part == games && ! -f "$ROOT/build/not-xcopy/not-xcopy/works.json" ]]; then
 		echo "not xcopy is not built. Run: uv run tools/build_not_xcopy.py" >&2
@@ -62,8 +58,8 @@ for part in "${parts[@]}"; do
 	systems)
 		remote mkdir -p /userdata/system/configs/emulationstation
 		sync "$ROOT/systems/es_systems_artconsole.cfg" "$HOST:/userdata/system/configs/emulationstation/"
-		# The debugging row from device/browser.sh.
-		remote 'rm -rf /userdata/system/configs/emulationstation/es_systems_artconsole_web.cfg /userdata/roms/art-web'
+		# HTML and SVG works used to run in a browser on the console. The owner page converts them now.
+		remote 'rm -rf --one-file-system /userdata/system/art-browser /userdata/roms/art-live /userdata/roms/art-web; rm -f /userdata/system/configs/emulationstation/es_systems_artconsole_web.cfg'
 		;;
 	sleep)
 		# Batocera's own hooks: it runs whatever is executable in these two folders.
@@ -85,15 +81,6 @@ for part in "${parts[@]}"; do
 		fi
 		remote mkdir -p /userdata/roms/art
 		sync --delete --exclude .DS_Store "$ROOT/build/art/" "$HOST:/userdata/roms/art/"
-		# Works that run in the browser.
-		if has_live_art; then
-			install_browser
-			remote mkdir -p /userdata/roms/art-live
-			sync --delete --exclude .DS_Store "$ROOT/build/art-live/" "$HOST:/userdata/roms/art-live/"
-			sync "$ROOT/systems/es_systems_artconsole.cfg" "$HOST:/userdata/system/configs/emulationstation/"
-		else
-			remote 'rm -rf /userdata/roms/art-live'
-		fi
 		;;
 	page)
 		# What the owner opens at http://10.10.10.10. It also keeps Art on the home screen when there's no art.

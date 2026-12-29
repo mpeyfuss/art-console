@@ -102,21 +102,20 @@ GROUPS: dict[str, list[Task]] = {
     "Art collection": [
         Task(
             "Build and deploy",
-            "Builds collection/ and replaces the art on the console. HTML and SVG works can only be added this way.\n\n"
+            "Builds collection/ and replaces the art on the console.\n\n"
             "Stops if the art was edited on the owner page.",
             ["tools/build_collection.py", "device/deploy.sh art"],
             True,
         ),
         Task(
             "Build",
-            "Converts collection/ to build/art. Requires ffmpeg, and Chrome for HTML and SVG.",
+            "Converts collection/ to build/art. Requires ffmpeg.",
             ["tools/build_collection.py"],
         ),
         Task("Deploy", "Replaces the art on the console with build/art.", ["device/deploy.sh art"], True),
     ],
     "Build": [
         Task("not xcopy art", "Downloads the artwork for not xcopy (580 MB).", ["tools/build_not_xcopy.py"]),
-        Task("HTML/SVG browser", "Builds the browser that runs HTML and SVG works.", ["uv run tools/build_browser.py"]),
         Task("Owner page", "Builds device/page/ and downloads ffmpeg.wasm.", ["tools/build_page.py"]),
     ],
     "Release": [
@@ -144,16 +143,6 @@ GROUPS: dict[str, list[Task]] = {
             ["uv run tools/meet_practice.py"],
         ),
         Task("Render theme", "Saves menu screenshots to build/preview. Requires Docker.", ["preview/preview.sh"]),
-        Task(
-            "Test browser", "Runs the browser test pages on the console. Takes 90 seconds.", ["device/browser.sh"], True
-        ),
-        Task("Test browser audio", "Plays test tones on the console.", ["device/browser.sh sound"], True),
-        Task(
-            "Uninstall browser",
-            "Removes the browser and all HTML and SVG works from the console.",
-            ["device/browser.sh remove"],
-            True,
-        ),
     ],
 }
 
