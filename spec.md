@@ -32,6 +32,10 @@ The spec sheet from marcopeyfuss.com: black on white, one line weight, Host Grot
 - 18px or larger for all text.
 - Artist, year and medium have no labels, to save space.
 
+## Sleep
+
+The chip's firmware has no deep sleep, so with the lid closed the console still uses about 5% of the battery an hour (measured: 44% in 8.4 hours). After an hour of that on battery it turns off. `keys.py` in art-console-os does this.
+
 ## Art formats
 
 | Source | On the device |
@@ -93,7 +97,7 @@ Version 1.0.0, a theme for Batocera, had signed updates: `tools/release.py`, `de
 - **SVG and HTML works on a console.** Conversion works in Chrome and in Safari's engine on a computer, but has not been tried over the cable.
 - **Writing a card with `tools/make_card.py`.** It has only been tested on a virtual disk.
 - **meet between two consoles.** One console has shaken hands over Bluetooth, but no two have met. Check that the signal cutoff feels right.
-- **Battery life** with the lid closed.
+- **Turning off by itself**, after an hour asleep on battery or at 3%. The alarm that wakes it from sleep for this works on a console, but it has not been left to turn off for real.
 
 ## Possible future work
 
