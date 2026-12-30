@@ -23,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # Where the page finds updates: latest.json, or test.json for pre-releases, and the files they name.
 # It ends with a slash. The console has no internet, so the owner's browser downloads them.
-FROM = ""
+FROM = "https://art-console-cdn.marcopeyfuss.com/"
 MAGIC = b"ART-CONSOLE-UPDATE-2\n"
 SIGNATURE = 64
 START = len(MAGIC) + SIGNATURE + 4  # where the header is
