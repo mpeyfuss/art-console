@@ -93,17 +93,31 @@ Writing a newer image to a console's card keeps its art, scores, friends and Wi-
 
 Owners select **Check for updates** on the owner page, download the update from GitHub, and choose the file. The console checks its signature, installs it, and restarts. If the new version does not start in three tries, the console goes back to the one it had.
 
-Updates are signed with the same key as version 1.0.0. Its public half is `page/update.pub`. To sign, copy the private key from your password manager to `~/.config/art-console/update-key.pem`, and delete the file when you are done. Keep the key and its passphrase backed up: without them, consoles can only be updated by writing their cards again. GitHub's `release` environment has a copy too, but GitHub cannot show it.
+GitHub signs updates, with the same key as version 1.0.0. The key is only in the repository's `release` environment, which only version tags can use. Its public half is `page/update.pub`. GitHub cannot show the key, so keep the copy in your password manager: without one, consoles can only be updated by writing their cards again.
 
-For each release, tag the same version in both repositories, build with `ART_RELEASE=1`, and sign it:
+1. Merge to `main`, and tag the version in both repositories:
 
 ```bash
-uv run tools/release.py sign "What changed, in a sentence."
+git tag -a v2.0.0 -m "Version 2.0.0"
 ```
 
-Then attach the file from `build/updates/` to the GitHub release of that version. The owner page offers the release that GitHub marks as the latest. Updates cannot replace the bootloader.
+2. Build it:
 
-To test on your own console, build without `ART_RELEASE` and use `sign --test`. Do not publish that file: it lets anyone with a cable log in.
+```bash
+ART_RELEASE=1 ../art-console-os/docker/build.sh
+```
+
+3. Send it. This uploads the build to a draft release and pushes art-console's tag. GitHub then checks it, signs it and publishes the release, and the owner page offers it:
+
+```bash
+uv run tools/release.py send "What changed, in a sentence."
+```
+
+4. Push the tag in art-console-os.
+
+To test on your own console, tag `v2.0.0-rc.1`, build without `ART_RELEASE`, and use `send --test`. GitHub signs it, but it stays a draft that only you can see. Do not publish it: it lets anyone with a cable log in.
+
+Updates cannot replace the bootloader.
 
 ## Terminal menu
 
