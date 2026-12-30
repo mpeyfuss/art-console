@@ -429,7 +429,21 @@ class Handler(BaseHTTPRequestHandler):
             self.receive(self.library.upload_folder(parts[3]), parts[4])
             self.json({})
         except (Problem, Refused) as problem:
+            self.drain()
             self.json({"problem": str(problem)}, 400)
+
+    def drain(self) -> None:
+        """Read the rest of what's being sent. If the console hangs up while a browser is still sending,
+        the page only learns that the connection was lost, and not why."""
+        size = self.headers.get("Content-Length", "")
+        left = int(size) if size.isdigit() else 0
+        try:
+            self.connection.settimeout(2)  # some of it was read before, so the end isn't known
+            while left > 0 and (data := self.rfile.read1(1 << 20)):
+                left -= len(data)
+            self.connection.settimeout(self.timeout)
+        except OSError:
+            pass
 
     def receive_work(self, token: str, name: str) -> None:
         """One file of an HTML work, to run in the owner's browser while it's converted."""
@@ -502,7 +516,10 @@ class Handler(BaseHTTPRequestHandler):
                 shutil.rmtree(library.upload_folder(str(sent["token"])), ignore_errors=True)
                 return self.json({})
             elif action == "/api/update/check":
+                if self.menu.busy():
+                    raise Problem("Close the game or video open on the console, then try again.")
                 header, _ = self.updater.check(base64.b64decode(sent["start"]))
+                self.updater.ready(header)
                 return self.json({"version": header["version"], "build": header["build"], "notes": header["notes"]})
             elif action == "/api/reset":
                 reset(library, self.menu, str(sent["what"]))

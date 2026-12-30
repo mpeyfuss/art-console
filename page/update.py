@@ -84,6 +84,10 @@ class Card:
     def room(self) -> int:
         return int(Path(f"/sys/class/block/{self.target.name}/size").read_text()) * 512
 
+    def ready(self) -> None:
+        """Refuse now if switching systems wouldn't work, before anything is sent or changed."""
+        self.tell({})
+
     def settle(self) -> None:
         """Only start the system that's running, whatever happens to the other."""
         self.tell({"BOOT_ORDER": f"{self.running} {self.other}", f"BOOT_{self.running}_LEFT": "3", f"BOOT_{self.other}_LEFT": "0"})
@@ -97,8 +101,8 @@ class Card:
         import boot_ok
 
         with boot_ok.settings() as folder:
-            if not boot_ok.change(folder, values):
-                raise Refused("The bootloader has no settings yet. Restart the console and try again.")
+            if boot_ok.change(folder, values) is None:
+                raise Refused("The console could not read its startup settings, so nothing was changed.")
 
     def finish(self) -> None:
         """Make the new system start from its own partition. The image is made for the first."""
@@ -133,7 +137,7 @@ class PracticeCard:
     def settle(self) -> None:
         pass
 
-    choose = finish = restart = settle
+    choose = finish = restart = ready = settle
 
 
 def write(card, header: dict, source, length: int) -> None:
@@ -231,6 +235,19 @@ class Updater:
             raise Refused(f"Version {header['version']} is older than the one on this console.")
         return header, begins
 
+    def ready(self, header: dict) -> None:
+        """Refuse what can be refused before the page sends the whole update."""
+        if self.lock.locked():
+            raise Refused("An update is already being installed.")
+        card = Card() if self.real else PracticeCard(self.folder)
+        if header["image_size"] > card.room():
+            raise Refused("This update does not fit this console.")
+        try:
+            card.ready()
+        except (OSError, subprocess.CalledProcessError, StopIteration, ValueError) as error:
+            print("update:", repr(error), flush=True)
+            raise Refused("The console could not read its startup settings, so nothing was changed.") from error
+
     def install(self, source, length: int) -> None:
         """Everything but the restart. source is what's being sent."""
         if not self.lock.acquire(blocking=False):
@@ -257,10 +274,10 @@ class Updater:
         except BaseException as error:
             BUSY.unlink(missing_ok=True)
             self.lock.release()
+            print("update:", repr(error), flush=True)
             if isinstance(error, (OSError, subprocess.CalledProcessError, KeyError, ValueError)) and not isinstance(
                 error, (ConnectionError, TimeoutError)
             ):
-                print("update:", repr(error), flush=True)
                 raise Refused("The update could not be installed. The console keeps the version it has.") from error
             raise
         # Still locked, because the restart is next
