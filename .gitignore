@@ -5,5 +5,11 @@
 __pycache__/
 .venv/
 .ruff_cache/
+/.claude/
+/CLAUDE.local.md
 /games/*/*.save.json
+/games/*/*.save.json.broken
+/games/*/*.save.json.part
+/games/*/*.save.part
 /games/meet/meet/you.png
+/games/meet/meet/you.part

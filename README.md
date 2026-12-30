@@ -53,6 +53,9 @@ The console only shows images and videos. An SVG that does not move becomes an i
 ## Set up a console
 
 This needs a Mac with [uv](https://docs.astral.sh/uv/) and Docker, an SD card of 8 GB or larger, and a card reader.
+Use a blank card for a new installation. The OS leaves an unrecognized data partition alone if its first MiB contains data or cannot be read.
+
+For the [terminal menu](#terminal-menu), follow steps 1 and 2, then build and write the card in the menu. The command-line example below builds a development image.
 
 1. Put this repository and art-console-os in the same folder.
 2. Build name that xcopy. The first time, this downloads about 620 MB of art. It needs Google Chrome:
@@ -82,10 +85,10 @@ ART_RELEASE=1 ../art-console-os/docker/build.sh
 ```
 
 ```bash
-uv run tools/make_card.py ../art-console-os/out/art-console-sdcard-release.img.gz
+uv run tools/make_card.py --mode production
 ```
 
- Never copy the card of a used console: the copy would include its Wi-Fi password and Meet profile.
+Never copy the card of a used console. The copy would include its Wi-Fi password and Meet profile.
 
 Writing a newer image to a console's card keeps its art, scores, friends and Wi-Fi networks. Owners can also update from the owner page, without taking the card out.
 
@@ -134,11 +137,20 @@ Updates cannot replace the bootloader.
 
 ## Terminal menu
 
-Most of this is also in a terminal menu:
+Start the terminal menu with
 
 ```bash
 uv run console
 ```
+
+Every session starts in **Production**. Press **M** to switch between Production and Development. The heading shows the current mode. Select **Build → Art Console OS**, then **Console → Write a card** in the same mode.
+
+| Mode | Image in `art-console-os/out/` | USB login |
+| --- | --- | --- |
+| Production | `art-console-sdcard-release.img.gz` | Disabled |
+| Development | `art-console-sdcard.img.gz` | Passwordless root |
+
+Before asking for a disk, the writer checks the build mode and checksum against the JSON file beside the image. A missing or mismatched build stops the write. The standalone `tools/make_card.py` still defaults to development. Use `--mode production` to write a production card from the command line.
 
 ## Add art from this repository
 

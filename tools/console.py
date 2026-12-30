@@ -30,86 +30,84 @@ class Task(NamedTuple):
     pause: str = ""  # something to do by hand before the last command
 
 
-GROUPS: dict[str, list[Task]] = {
-    "Console": [
-        Task(
-            "Write a card",
-            "Writes the Art Console OS to an SD card. The console works as soon as the card is in it.\n\n"
-            "Requires an SD card (8 GB or larger) and a card reader. On a card from an Art Console, the art and "
-            "saves are kept.",
-            ["tools/make_card.py"],
-        ),
-        Task(
-            "Open owner page",
-            "Opens http://10.10.10.10 in Safari. Requires USB. Other browsers need Local Network permission in macOS.",
-            ["open -a Safari http://10.10.10.10"],
-        ),
-        Task(
-            "SSH shell",
-            "Opens a shell on the console over USB. Type exit to close it. The version to sell has no login.",
-            ["ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@10.10.10.10"],
-        ),
-    ],
-    "Art collection": [
-        Task(
-            "Build and send",
-            "Converts collection/ and replaces the art on the connected console with it.",
-            ["tools/build_collection.py", "tools/send_art.py --replace"],
-        ),
-        Task(
-            "Build",
-            "Converts collection/ to build/art. Requires ffmpeg.",
-            ["tools/build_collection.py"],
-        ),
-        Task(
-            "Send",
-            "Sends build/art to the connected console. Stops if it already has art.",
-            ["tools/send_art.py"],
-        ),
-    ],
-    "Build": [
-        Task(
-            "name that xcopy",
-            "Builds the game. Downloads its art the first time (620 MB). Requires Google Chrome.",
-            ["tools/build_name_that_xcopy.py"],
-        ),
-        Task("Owner page", "Builds page/ and downloads ffmpeg.wasm.", ["tools/build_page.py"]),
-        Task(
-            "Art Console OS",
-            "Builds the card image in ../art-console-os, with the games and page from here. Requires Docker. "
-            "The first time takes hours.",
-            ["../art-console-os/docker/build.sh"],
-        ),
-        Task(
-            "Art Console OS, to sell",
-            "The same, with no way to log in. For consoles that go to someone else.",
-            ["env ART_RELEASE=1 ../art-console-os/docker/build.sh"],
-        ),
-        Task(
-            "Upload the system for updates",
-            "Uploads the last build to sell to a draft release on GitHub, and names it in os.json. GitHub makes "
-            "updates from it. Only needed after art-console-os or the works in name that xcopy changed.",
-            ["tools/release.py os"],
-        ),
-    ],
-    "Development": [
-        Task(
-            "Run name that xcopy",
-            "Runs the game on this Mac. Controls: arrow keys, A, B, X, Y.",
-            [f'{PLAY} "build/name-that-xcopy/name that xcopy.pygame"'],
-        ),
-        Task(
-            "Run meet",
-            "Runs the game on this Mac. Controls: arrow keys, A, B, X, Y.",
-            [f'{PLAY} "games/meet/shake hands.pygame"'],
-        ),
-        Task(
-            "Simulate a meet peer",
-            "Broadcasts a second player over Bluetooth, to test meet with one console. Ctrl-C to stop.",
-            ["uv run tools/meet_practice.py"],
-        ),
-    ],
-}
+def groups(production: bool) -> dict[str, list[Task]]:
+    mode = "production" if production else "development"
+    release = "ART_RELEASE=1" if production else "-u ART_RELEASE"
+    access = "USB login is disabled." if production else "Anyone with a USB cable can log in as root."
+    return {
+        "Console": [
+            Task(
+                "Write a card",
+                f"Write the {mode} image to an SD card (8 GB or larger). {access}\n\n"
+                "Rewriting an Art Console card keeps its art and saves.",
+                [f"tools/make_card.py --mode {mode}"],
+            ),
+            Task(
+                "Open owner page",
+                "Opens http://10.10.10.10 in Safari. Requires USB. Other browsers need Local Network permission in macOS.",
+                ["open -a Safari http://10.10.10.10"],
+            ),
+            Task(
+                "SSH shell",
+                "Opens a shell on the console over USB. Type exit to close it. The version to sell has no login.",
+                ["ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@10.10.10.10"],
+            ),
+        ],
+        "Art collection": [
+            Task(
+                "Build and send",
+                "Converts collection/ and replaces the art on the connected console with it.",
+                ["tools/build_collection.py", "tools/send_art.py --replace"],
+            ),
+            Task(
+                "Build",
+                "Converts collection/ to build/art. Requires ffmpeg.",
+                ["tools/build_collection.py"],
+            ),
+            Task(
+                "Send",
+                "Sends build/art to the connected console. Stops if it already has art.",
+                ["tools/send_art.py"],
+            ),
+        ],
+        "Build": [
+            Task(
+                "name that xcopy",
+                "Builds the game. Downloads its art the first time (620 MB). Requires Google Chrome.",
+                ["tools/build_name_that_xcopy.py"],
+            ),
+            Task("Owner page", "Builds page/ and downloads ffmpeg.wasm.", ["tools/build_page.py"]),
+            Task(
+                "Art Console OS",
+                f"Build the {mode} image in ../art-console-os using Docker. {access}\n\n"
+                "The first build takes hours.",
+                [f"env {release} ../art-console-os/docker/build.sh"],
+            ),
+            Task(
+                "Upload the system for updates",
+                "Uploads the last build to sell to a draft release on GitHub, and names it in os.json. GitHub makes "
+                "updates from it. Only needed after art-console-os or the works in name that xcopy changed.",
+                ["tools/release.py os"],
+            ),
+        ],
+        "Game testing": [
+            Task(
+                "Run name that xcopy",
+                "Runs the game on this Mac. Controls: arrow keys, A, B, X, Y.",
+                [f'{PLAY} "build/name-that-xcopy/name that xcopy.pygame"'],
+            ),
+            Task(
+                "Run meet",
+                "Runs the game on this Mac. Controls: arrow keys, A, B, X, Y.",
+                [f'{PLAY} "games/meet/shake hands.pygame"'],
+            ),
+            Task(
+                "Simulate a meet peer",
+                "Broadcasts a second player over Bluetooth, to test meet with one console. Ctrl-C to stop.",
+                ["uv run tools/meet_practice.py"],
+            ),
+        ],
+    }
 
 
 def cable() -> str:
@@ -157,18 +155,31 @@ class Console(App):
     Footer { background: white; color: black; }
     FooterKey, FooterKey .footer-key--key, FooterKey .footer-key--description { background: white; color: black; }
     """
-    BINDINGS = [("escape", "back", "Back"), ("q", "quit", "Quit")]
+    BINDINGS = [("m", "toggle_mode", "Switch mode"), ("escape", "back", "Back"), ("q", "quit", "Quit")]
     ENABLE_COMMAND_PALETTE = False
 
     def __init__(self) -> None:
         super().__init__()
-        self.tasks = {f"{g}-{i}": task for g, group in enumerate(GROUPS.values()) for i, task in enumerate(group)}
+        self.set_mode(production=True)
+
+    def set_mode(self, production: bool) -> None:
+        self.production = production
+        self.groups = groups(production)
+        self.tasks = {f"{g}-{i}": task for g, group in enumerate(self.groups.values()) for i, task in enumerate(group)}
+
+    def heading(self) -> str:
+        return "Art Console    " + ("Production" if self.production else "Development") + " mode"
+
+    def action_toggle_mode(self) -> None:
+        self.set_mode(not self.production)
+        self.query_one("#name", Static).update(self.heading())
+        self.describe()
 
     def compose(self) -> ComposeResult:
-        yield Static("Art Console", id="name")
+        yield Static(self.heading(), id="name")
         yield Static("Searching for a console", id="link")
         options: list[Option | None] = []
-        for g, (name, group) in enumerate(GROUPS.items()):
+        for g, (name, group) in enumerate(self.groups.items()):
             options += [None] if options else []
             options.append(Option(name, disabled=True))
             options += [Option(f"  {task.name}", id=f"{g}-{i}") for i, task in enumerate(group)]
@@ -251,6 +262,8 @@ class Console(App):
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         busy = self.query_one(TerminalPane).running if self.is_mounted else False
+        if action == "toggle_mode":
+            return not busy and self.query_one(ContentSwitcher).current == "side"
         if action == "back":
             return not busy and self.query_one(ContentSwitcher).current == "run"
         # Quitting would cut the script off partway, and it could be writing a card.

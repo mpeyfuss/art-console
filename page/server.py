@@ -742,6 +742,8 @@ def look_after_cable() -> None:
 def main() -> None:
     test = sys.argv[1:2] == ["--test"]
     userdata = Path(sys.argv[2] if test else "/userdata")
+    if not test and not userdata.is_mount():
+        sys.exit("ART-DATA is not mounted. Cannot store art on the system partition.")
     library = Library(userdata)
     library.show_hint()
     shutil.rmtree(library.incoming, ignore_errors=True)  # from uploads that stopped

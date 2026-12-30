@@ -5,27 +5,50 @@
 # ///
 """Write the Art Console OS to a microSD card. Mac only.
 
-    uv run tools/make_card.py               # the image built in ../art-console-os
-    uv run tools/make_card.py card.img.gz   # or another one
+    uv run tools/make_card.py --mode production
+    uv run tools/make_card.py --mode development
+    uv run tools/make_card.py card.img.gz   # or another one, without build metadata
 
 It only offers removable cards, and asks which before it writes. Everything on the card is erased,
 except the art and saves on a card from an Art Console. Writing to a card directly needs your Mac's
 password.
 """
 
+import argparse
 import gzip
+import hashlib
+import json
 import os
 import plistlib
 import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import BinaryIO
 
 ROOT = Path(__file__).resolve().parent.parent
 SYSTEM = Path(os.environ.get("ART_CONSOLE_OS", ROOT.parent / "art-console-os"))
-IMAGE = SYSTEM / "out" / "art-console-sdcard.img.gz"
 SMALLEST = 7_000_000_000  # an "8 GB" card
 CHUNK = 4 << 20
+
+
+def built_image(mode: str) -> Path:
+    suffix = "-release" if mode == "production" else ""
+    return SYSTEM / "out" / f"art-console-sdcard{suffix}.img.gz"
+
+
+def verify(image: Path, packed: BinaryIO, mode: str) -> None:
+    metadata = image.with_suffix("").with_suffix(".json")
+    try:
+        info = json.loads(metadata.read_text())
+    except (OSError, ValueError):
+        sys.exit(f"Cannot read {metadata}. Rebuild the {mode} image first.")
+    if not isinstance(info, dict) or info.get("release") is not (mode == "production"):
+        sys.exit(f"The build metadata does not identify a {mode} image. Rebuild it first.")
+    if hashlib.file_digest(packed, "sha256").hexdigest() != info.get("sha256"):
+        sys.exit(f"{image.name} does not match its build checksum. Rebuild it first.")
+    packed.seek(0)
+    print(f"Verified {mode} image, version {info.get('version', 'unknown')}.")
 
 
 def diskutil(*args: str) -> dict:
@@ -84,20 +107,20 @@ def choose() -> dict:
     return chosen
 
 
-def write(image: Path, disk: str, sudo: tuple[str, ...] = ("sudo",)) -> None:
+def write(packed: BinaryIO, disk: str, sudo: tuple[str, ...] = ("sudo",)) -> None:
     if sudo:
         print("\nWriting to the card requires your Mac password.")
         if subprocess.run(["sudo", "-v"], check=False).returncode:
             sys.exit("Canceled. Nothing was written.")
     subprocess.run(["diskutil", "unmountDisk", disk], check=True, capture_output=True)
-    total, done = image.stat().st_size, -1
+    total, done = os.fstat(packed.fileno()).st_size, -1
     dd = subprocess.Popen(
         [*sudo, "dd", f"of=/dev/r{disk}", f"bs={CHUNK}", "iflag=fullblock"],
         stdin=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
     try:
-        with image.open("rb") as packed, gzip.open(packed) as whole:
+        with gzip.open(packed) as whole:
             while data := whole.read(CHUNK):
                 # A card takes whole sectors only.
                 dd.stdin.write(data.ljust(-(-len(data) // 512) * 512, b"\0"))
@@ -126,16 +149,26 @@ def eject(disk: str) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Write Art Console OS to an SD card.")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--mode", choices=("production", "development"), help="Verify a local build (CLI default: development)")
+    source.add_argument("image", nargs="?", type=Path, help="A custom .img.gz file, without build verification")
+    args = parser.parse_args()
     if sys.platform != "darwin":
         sys.exit("This script only runs on macOS.")
-    image = Path(sys.argv[1]) if len(sys.argv) > 1 else IMAGE
-    if image == IMAGE and not image.is_file():
-        sys.exit(f"There is no image at {image}. Build it first, with docker/build.sh in art-console-os.")
+    mode = args.mode or "development"
+    image = args.image or built_image(mode)
+    if not args.image and not image.is_file():
+        sys.exit(f"No {mode} image at {image}. Build Art Console OS in {mode} mode first.")
     if not image.name.endswith(".img.gz") or not image.is_file():
         sys.exit(f"{image} is not an .img.gz file.")
     print(f"Image: {image}, built {time.strftime('%d %B, %H:%M', time.localtime(image.stat().st_mtime))}")
-    disk = choose()["DeviceIdentifier"]
-    write(image, disk)
+    # Keep the verified file open while choosing a card, even if another build replaces its path.
+    with image.open("rb") as packed:
+        if not args.image:
+            verify(image, packed, mode)
+        disk = choose()["DeviceIdentifier"]
+        write(packed, disk)
     eject(disk)
     print("Next: insert it into the console and power it on. The first start takes a little longer.")
 
