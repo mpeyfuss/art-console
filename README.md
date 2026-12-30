@@ -93,11 +93,7 @@ Writing a newer image to a console's card keeps its art, scores, friends and Wi-
 
 Owners select **Check for updates** on the owner page, download the update from GitHub, and choose the file. The console checks its signature, installs it, and restarts. If the new version does not start in three tries, the console goes back to the one it had.
 
-Create the signing key once, before the first release, and commit `page/update.pub`. Back up the private key and its passphrase: without them, consoles can only be updated by writing their cards again.
-
-```bash
-uv run tools/release.py new-key
-```
+Updates are signed with the same key as version 1.0.0. Its public half is `page/update.pub`. To sign, copy the private key from your password manager to `~/.config/art-console/update-key.pem`, and delete the file when you are done. Keep the key and its passphrase backed up: without them, consoles can only be updated by writing their cards again. GitHub's `release` environment has a copy too, but GitHub cannot show it.
 
 For each release, tag the same version in both repositories, build with `ART_RELEASE=1`, and sign it:
 

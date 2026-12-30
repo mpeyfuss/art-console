@@ -5,9 +5,9 @@
 # ///
 """Make the update file that owners install from the owner page.
 
-    uv run tools/release.py new-key         # once: create the signing key
     uv run tools/release.py sign "Notes"    # sign the release build, for owners
     uv run tools/release.py sign --test     # sign the development build, to test on your own console
+    uv run tools/release.py new-key         # only for a project that has no key yet
 
 Build the system first, with ART_RELEASE=1 ../art-console-os/docker/build.sh (without ART_RELEASE for
 --test). The file goes in build/updates/. Attach it to the GitHub release of the same version: the
@@ -70,7 +70,7 @@ def new_key() -> None:
 
 def load_key() -> Ed25519PrivateKey:
     if not PRIVATE.exists():
-        sys.exit(f"There is no signing key at {PRIVATE}. Run new-key first, or restore it from your backup.")
+        sys.exit(f"There is no signing key at {PRIVATE}. Copy it there from your password manager.")
     try:
         key = serialization.load_pem_private_key(PRIVATE.read_bytes(), getpass.getpass("Passphrase: ").encode())
     except (ValueError, TypeError):

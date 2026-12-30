@@ -101,7 +101,7 @@ art-console and art-console-os get the same tag, and the console shows art-conso
 
 The card has two copies of the system. An update is a whole new system, about 330 MB, which the owner page writes over the copy that is not running (`page/update.py`). Art and saves are on their own partition.
 
-- **Signed** with Ed25519. The signature covers a header with the version, build time and hash of the system. The console refuses other keys, other devices and older builds. `tools/release.py` makes and signs the file.
+- **Signed** with Ed25519, with the key from version 1.0.0. The signature covers a header with the version, build time and hash of the system. The console refuses other keys, other devices and older builds. `tools/release.py` makes and signs the file.
 - **Safe to interrupt.** The bootloader only starts the new system once it is complete and has been read back from the card. Its first megabyte is written last.
 - **Goes back by itself.** The bootloader tries a new system three times. It counts as working once the menu and the owner page are up (`S95boot-ok` in art-console-os). A system that starts without them restarts the console, for the next try. One that freezes needs the power button.
 - **Found by the browser.** The page asks GitHub for the latest release when the owner selects Check for updates. The console itself never connects to the internet for it. Browsers cannot read files from GitHub releases, so the owner downloads the file and chooses it.
