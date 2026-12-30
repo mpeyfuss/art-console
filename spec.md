@@ -114,7 +114,7 @@ Version 1.0.0, a theme for Batocera, had its own signed updates: `tools/release.
 - **Owner page with a console** in Firefox and on Windows.
 - **SVG and HTML works on a console.** Conversion works in Chrome and in Safari's engine on a computer, but has not been tried over the cable.
 - **Writing a card with `tools/make_card.py`.** It has only been tested on a virtual disk.
-- **Updates on a console.** Tested in the console's system on a computer, with damaged files and stops partway, but not with the real bootloader.
+- **Going back from an update that doesn't start.** Tested in the console's system on a computer, but not with the real bootloader. Installing into both slots, and trying again after the cable was unplugged or the power was cut, worked on a console.
 - **The screen going dark**, and turning off after that, with the lid open.
 - **Turning off by itself** after 15 minutes asleep, or at 3%. Turning off after an hour asleep worked on a console, before the time was shortened.
 
