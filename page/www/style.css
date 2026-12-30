@@ -51,8 +51,10 @@ section { border-bottom: var(--line) }
 .actions li { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 12px 20px }
 .actions li + li { border-top: var(--line) }
 .actions button { flex: none }
-footer { padding: 14px 20px }
-section + footer { margin-top: -2px; border-top: var(--line) }
+section:last-child { border-bottom: 0 }
+#update-says { position: relative; margin: 0; padding: 12px 20px; border-top: var(--line) }
+#update-says::before { content: ""; position: absolute; inset: 0; background: var(--highlight); transform: scaleX(var(--done, 0)); transform-origin: left; z-index: -1 }
+#update-says a { color: inherit; font-weight: 600 }
 
 dialog { max-width: 440px; padding: 0; border: var(--line); border-radius: 0; color: #000 }
 dialog::backdrop { background: rgb(0 0 0 / .5) }

@@ -53,7 +53,9 @@ function show(state) {
 	const facts = [`${count} ${count === 1 ? "work" : "works"}`, `${size(state.free)} free`];
 	if (state.battery !== null) facts.push(`battery ${state.battery}%`);
 	say(facts.join(" / "));
-	$("versions").textContent = state.software && `Art Console ${state.software}`;
+	$("version").textContent = `Version ${state.software || "unknown"}`;
+	if (state.update_failed && $("update-says").hidden)
+		sayUpdate(`Version ${state.update_failed} was not installed. The console kept the version it had.`);
 	$("empty").hidden = count > 0;
 
 	// Keep the rows there already are, so typing in one isn't interrupted.
@@ -333,11 +335,101 @@ function addAll(files, folders = []) {
 		else say(`${name} has no index.html, so it is not an HTML work. To add art from a folder, drop the files themselves.`, true);
 	}
 	for (const file of files) {
-		if (MOTION.test(file.name) || STILLS.test(file.name)) add(file);
+		if (/\.update$/i.test(file.name)) installUpdate(file);
+		else if (MOTION.test(file.name) || STILLS.test(file.name)) add(file);
 		else if (WEB.test(file.name)) add(file, [{ path: file.name, file }]);
 		else say(`${file.name} is not a supported file type.`, true);
 	}
 }
+
+// ------------------------------------------------------------------ updates
+
+const RELEASES = "https://api.github.com/repos/mpeyfuss/art-console/releases/latest";
+const RESTART = 6 * 60 * 1000; // long enough for three tries, and the old version again
+
+function sayUpdate(text, link = null, done = 0) {
+	const says = $("update-says");
+	says.textContent = text;
+	if (link) says.append(" ", Object.assign(document.createElement("a"), { ...link, target: "_blank", rel: "noopener" }));
+	says.style.setProperty("--done", done);
+	says.hidden = false;
+}
+
+const numbers = version => (version.match(/^v?(\d+)\.(\d+)\.(\d+)/) ?? []).slice(1).map(Number);
+function newer(a, b) {
+	const [x, y] = [numbers(a), numbers(b)];
+	const at = x.findIndex((n, i) => n !== y[i]);
+	return at >= 0 && x[at] > y[at];
+}
+
+$("check").addEventListener("click", async () => {
+	$("check").disabled = true;
+	sayUpdate("Checking for updates");
+	try {
+		const answer = await fetch(RELEASES, { signal: AbortSignal.timeout(15000) });
+		if (!answer.ok) throw new Error();
+		const release = await answer.json();
+		const file = release.assets.find(asset => asset.name.endsWith(".update"));
+		if (file && newer(release.tag_name, now?.software ?? ""))
+			sayUpdate(`Version ${release.tag_name.replace(/^v/, "")} is available. Download it, then choose the file above.`, { textContent: `Download (${size(file.size)})`, href: file.browser_download_url });
+		else sayUpdate("This is the latest version.");
+	} catch {
+		sayUpdate("Could not check for updates. Check your internet connection.");
+	}
+	$("check").disabled = false;
+});
+
+let updating = false, leaving = false;
+async function installUpdate(file) {
+	if (updating) return;
+	if (waiting) return sayUpdate("Wait until your art is added, then try again.");
+	updating = true;
+	waiting++; // stops the regular checks, and warns before the page is closed
+	$("pick").disabled = $("check").disabled = true;
+	try {
+		const start = new Uint8Array(await file.slice(0, 8192).arrayBuffer());
+		const update = await post("api/update/check", { start: btoa(String.fromCharCode(...start)) });
+		const text = "Keep the cable connected. The console restarts when it is done. Your art, scores and friends are kept.";
+		if (!await ask(`Install version ${update.version}?`, update.notes ? `${update.notes} ${text}` : text, "Install")) return $("update-says").hidden = true;
+		await send("api/update", file, sent => sent < file.size
+			? sayUpdate(`Installing version ${update.version}`, null, sent / file.size)
+			: sayUpdate("Checking the update", null, 1));
+		sayUpdate("Restarting the console. This takes about a minute.");
+		const state = await restarted();
+		if (!state) return sayUpdate("The console has not come back. Check the cable. If its screen stays dark, hold the power button to turn it off, then turn it on again.");
+		if (state.build !== update.build) return show(state), sayUpdate(`Version ${update.version} did not start, so the console went back to the version before.`);
+		try { sessionStorage.updated = update.version; } catch {}
+		leaving = true;
+		location.reload(); // the new version has its own page
+	} catch (error) {
+		sayUpdate(plain(error));
+	} finally {
+		updating = false;
+		waiting--;
+		$("pick").disabled = $("check").disabled = false;
+	}
+}
+
+/** The console's state once it's up for good, or nothing if it doesn't come back. */
+async function restarted() {
+	const end = Date.now() + RESTART;
+	while (Date.now() < end) {
+		await new Promise(done => setTimeout(done, 2000));
+		const state = await call("api/state", { signal: AbortSignal.timeout(5000) }).catch(() => null);
+		if (state?.settled) return state;
+	}
+}
+
+$("pick").addEventListener("click", () => $("update-file").click());
+$("update-file").addEventListener("change", event => {
+	const [file] = event.target.files;
+	if (file) installUpdate(file);
+	event.target.value = "";
+});
+try {
+	if (sessionStorage.updated) sayUpdate(`Updated to version ${sessionStorage.updated}.`);
+	delete sessionStorage.updated;
+} catch {}
 
 $("files").addEventListener("change", event => {
 	addAll([...event.target.files]);
@@ -351,7 +443,7 @@ addEventListener("drop", event => {
 	$("drop").classList.remove("over");
 	dropped(event.dataTransfer).then(({ files, folders }) => addAll(files, folders)).catch(error => say(plain(error), true));
 });
-addEventListener("beforeunload", event => { if (waiting) event.preventDefault(); });
+addEventListener("beforeunload", event => { if (waiting && !leaving) event.preventDefault(); });
 
 load();
 // It notices when the console is unplugged, and when it's back.

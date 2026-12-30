@@ -75,11 +75,43 @@ uv run tools/make_card.py
 
 5. Put the card in the console and turn it on.
 
-For a console that goes to someone else, build with `ART_RELEASE=1 ../art-console-os/docker/build.sh`. Any other build lets anyone with a cable log in. Never copy the card of a used console: the copy would include its Wi-Fi password and Meet profile.
+For a console that goes to someone else, build with `ART_RELEASE=1`, and write that image instead. Any other build lets anyone with a cable log in:
 
-To update a console, write a newer image to its card. Its art, scores, friends and Wi-Fi networks are kept.
+```bash
+ART_RELEASE=1 ../art-console-os/docker/build.sh
+```
 
-All of this is also in a terminal menu:
+```bash
+uv run tools/make_card.py ../art-console-os/out/art-console-sdcard-release.img.gz
+```
+
+ Never copy the card of a used console: the copy would include its Wi-Fi password and Meet profile.
+
+Writing a newer image to a console's card keeps its art, scores, friends and Wi-Fi networks. Owners can also update from the owner page, without taking the card out.
+
+## Release an update
+
+Owners select **Check for updates** on the owner page, download the update from GitHub, and choose the file. The console checks its signature, installs it, and restarts. If the new version does not start in three tries, the console goes back to the one it had.
+
+Create the signing key once, before the first release, and commit `page/update.pub`. Back up the private key and its passphrase: without them, consoles can only be updated by writing their cards again.
+
+```bash
+uv run tools/release.py new-key
+```
+
+For each release, tag the same version in both repositories, build with `ART_RELEASE=1`, and sign it:
+
+```bash
+uv run tools/release.py sign "What changed, in a sentence."
+```
+
+Then attach the file from `build/updates/` to the GitHub release of that version. The owner page offers the release that GitHub marks as the latest. Updates cannot replace the bootloader.
+
+To test on your own console, build without `ART_RELEASE` and use `sign --test`. Do not publish that file: it lets anyone with a cable log in.
+
+## Terminal menu
+
+Most of this is also in a terminal menu:
 
 ```bash
 uv run console

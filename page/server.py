@@ -8,6 +8,7 @@ that computer can use it: nothing is served to Wi-Fi. The page converts pictures
 browser (www/app.js), so all this does is keep the files and the list that the menu reads.
 """
 
+import base64
 import json
 import mimetypes
 import os
@@ -24,6 +25,8 @@ import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+
+from update import Refused, Updater
 
 HERE = Path(__file__).resolve().parent
 CONSOLE, COMPUTER = "10.10.10.10", "10.10.10.9"  # a network of just these two
@@ -52,7 +55,7 @@ TYPES = {
 # {works} is where HTML works run. A browser treats another port as another website.
 POLICY = (
     "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src {works}; "
-    "connect-src 'self' blob:; img-src 'self' blob:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+    "connect-src 'self' blob: https://api.github.com; img-src 'self' blob:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
 )
 
 
@@ -346,6 +349,7 @@ def reset(library: Library, menu: Menu, what: str) -> None:
 class Handler(BaseHTTPRequestHandler):
     library: Library
     menu: Menu
+    updater: Updater
     works: str
     hosts: tuple[str, ...]
     clients: tuple[str, ...]
@@ -368,7 +372,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(status, json.dumps(data).encode(), "application/json")
 
     def state(self) -> dict:
-        return {**state(self.library), "works_at": self.works}
+        return {**state(self.library), **self.updater.state(), "works_at": self.works}
 
     def allowed(self, changes: bool) -> bool:
         # The Host check stops a website from pointing its own name here, and the header one stops it
@@ -411,6 +415,11 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         try:
             parts = urlsplit(self.path).path.split("/")
+            if parts[1:] == ["api", "update"]:
+                if self.menu.busy():
+                    raise Problem("Close the game or video open on the console, then try again.")
+                self.updater.install(self.rfile, self.size())
+                return self.json({})
             if parts[1:3] == ["api", "work"] and len(parts) > 4:
                 self.receive_work(parts[3], unquote("/".join(parts[4:])))
                 return self.json({})
@@ -418,7 +427,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem("Unsupported file type.")
             self.receive(self.library.upload_folder(parts[3]), parts[4])
             self.json({})
-        except Problem as problem:
+        except (Problem, Refused) as problem:
             self.json({"problem": str(problem)}, 400)
 
     def receive_work(self, token: str, name: str) -> None:
@@ -491,13 +500,16 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "/api/work/done":
                 shutil.rmtree(library.upload_folder(str(sent["token"])), ignore_errors=True)
                 return self.json({})
+            elif action == "/api/update/check":
+                header, _ = self.updater.check(base64.b64decode(sent["start"]))
+                return self.json({"version": header["version"], "build": header["build"], "notes": header["notes"]})
             elif action == "/api/reset":
                 reset(library, self.menu, str(sent["what"]))
             else:
                 return self.json({"problem": "Not found"}, 404)
             self.menu.refresh()
             self.json(self.state())
-        except Problem as problem:
+        except (Problem, Refused) as problem:
             self.json({"problem": str(problem)}, 400)
         except (ValueError, KeyError, TypeError, AttributeError):
             self.json({"problem": "Invalid request. Reload the page."}, 400)
@@ -692,6 +704,7 @@ def main() -> None:
     library.show_hint()
     shutil.rmtree(library.incoming, ignore_errors=True)  # from uploads that stopped
     Handler.library, Handler.menu = library, Menu(real=not test)
+    Handler.updater = Updater(userdata, real=not test)
     address = ("127.0.0.1", 8010) if test else (CONSOLE, 80)
     Handler.hosts = ("127.0.0.1:8010",) if test else (CONSOLE,)
     Handler.clients = ("127.0.0.1",) if test else (COMPUTER, CONSOLE)

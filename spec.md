@@ -99,22 +99,28 @@ art-console and art-console-os get the same tag, and the console shows art-conso
 
 ## Updates
 
-There are none yet, other than writing a new image to the card. The card has room for a second copy of the system, and the bootloader goes back to the old one if a new one does not start.
+The card has two copies of the system. An update is a whole new system, about 330 MB, which the owner page writes over the copy that is not running (`page/update.py`). Art and saves are on their own partition.
 
-Version 1.0.0, a theme for Batocera, had signed updates: `tools/release.py`, `device/update/` and `device/page/update.pub` at its tag. Its consoles still look at the `updates` branch, so leave that as it is.
+- **Signed** with Ed25519. The signature covers a header with the version, build time and hash of the system. The console refuses other keys, other devices and older builds. `tools/release.py` makes and signs the file.
+- **Safe to interrupt.** The bootloader only starts the new system once it is complete and has been read back from the card. Its first megabyte is written last.
+- **Goes back by itself.** The bootloader tries a new system three times. It counts as working once the menu and the owner page are up (`S95boot-ok` in art-console-os). A system that starts without them restarts the console, for the next try. One that freezes needs the power button.
+- **Found by the browser.** The page asks GitHub for the latest release when the owner selects Check for updates. The console itself never connects to the internet for it. Browsers cannot read files from GitHub releases, so the owner downloads the file and chooses it.
+- **Not the bootloader.** It has no second copy, so updates leave it alone.
+
+Version 1.0.0, a theme for Batocera, had its own signed updates: `tools/release.py`, `device/update/` and `device/page/update.pub` at its tag. Its consoles still look at the `updates` branch, so leave that as it is.
 
 ## Untested
 
 - **Owner page with a console** in Firefox and on Windows.
 - **SVG and HTML works on a console.** Conversion works in Chrome and in Safari's engine on a computer, but has not been tried over the cable.
 - **Writing a card with `tools/make_card.py`.** It has only been tested on a virtual disk.
-- **meet between two consoles.** Two consoles have shaken hands, but not since the offer number was added.
+- **Updates on a console.** Tested in the console's system on a computer, with damaged files and stops partway, but not with the real bootloader.
 - **The screen going dark**, and turning off after that, with the lid open.
 - **Turning off by itself** after 15 minutes asleep, or at 3%. Turning off after an hour asleep worked on a console, before the time was shortened.
 
 ## Possible future work
 
 - **Identity:** a key made by each console, and a list of the ones we made with their edition numbers.
-- **Signed updates** from the owner page.
+- **Smaller updates**, without the art of name that xcopy when it has not changed.
 - **A Wi-Fi screen.** Networks can only be added over SSH now, so Wi-Fi is off in consoles that are sold.
 - **Wallet import** on the owner page.

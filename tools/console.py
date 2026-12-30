@@ -85,6 +85,12 @@ GROUPS: dict[str, list[Task]] = {
             "The same, with no way to log in. For consoles that go to someone else.",
             ["env ART_RELEASE=1 ../art-console-os/docker/build.sh"],
         ),
+        Task(
+            "Sign a test update",
+            "Makes an update from the last development build, to install on your own console from the owner page. "
+            "Asks for the signing key's passphrase.",
+            ["tools/release.py sign --test"],
+        ),
     ],
     "Development": [
         Task(

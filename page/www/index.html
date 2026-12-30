@@ -34,7 +34,15 @@
 				<li><span>Art, scores, Meet profile and friends, and saved Wi-Fi networks</span><button data-reset="everything">Reset everything</button></li>
 			</ul>
 		</section>
-		<footer id="versions" class="mono"></footer>
+		<section aria-labelledby="software-title">
+			<h2 id="software-title">Software</h2>
+			<ul class="actions">
+				<li><span id="version">Version</span><button id="check">Check for updates</button></li>
+				<li><span>Install an update you downloaded</span><button id="pick">Choose file</button></li>
+			</ul>
+			<input id="update-file" type="file" accept=".update" hidden>
+			<p id="update-says" role="status" hidden></p>
+		</section>
 	</main>
 
 	<dialog id="ask">
