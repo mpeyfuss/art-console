@@ -3,10 +3,8 @@
 # requires-python = ">=3.11"
 # dependencies = ["cryptography>=44"]
 # ///
-"""Release updates that owners install from the owner page. To make one, push a version tag:
-
-    git tag -a v2.1.0 -m "What changed, in a sentence, for owners"
-    git push origin v2.1.0
+"""Make the updates that owners install from the owner page. To release one, publish a release on GitHub
+with a version tag, like v2.1.0. Owners see the first line of its description.
 
 .github/workflows/release.yml then runs get-os, build, sign and publish. An update is a whole system:
 the file that os.json names, with the owner page, fonts and games of the tagged code put in. Only
@@ -122,7 +120,7 @@ def send_os() -> None:
     run("gh", "release", "create", tag, file, "--draft", "--prerelease", "--target", "main", "--title", tag, "--notes", notes)
     record = {"tag": tag, "file": file.name, "sha256": sha256(file), "size": size, "os": about["os"], "pictures": pictures()}
     OS.write_text(json.dumps(record, indent=1) + "\n")
-    print(f"Wrote {OS.name}. Commit it, and the next version tag uses this system.")
+    print(f"Wrote {OS.name}. Commit it, and the next release uses this system.")
 
 
 # ---------------------------------------------------------------- on GitHub
@@ -169,18 +167,16 @@ def fill(system: Path, content: Path, built: str) -> None:
         sys.exit("The system is not a release build.")
 
 
-def notes_of(tag: str) -> str:
-    """The first line of the tag's message, for owners. A tag without one only has the commit's."""
-    # The checkout doesn't always have the tag's own message.
-    git("fetch", "-q", "--force", "origin", f"refs/tags/{tag}:refs/tags/{tag}")
-    if git("cat-file", "-t", f"refs/tags/{tag}") != "tag":
-        return ""
-    return git("for-each-ref", "--format=%(contents:subject)", f"refs/tags/{tag}")[:300]
+def for_owners(notes: str) -> str:
+    """The first line of a release's description, without Markdown."""
+    line = next((line for line in notes.splitlines() if line.strip()), "")
+    line = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", line)
+    return re.sub(r"[*`]|^[\s#>-]+", "", line).strip()[:300]
 
 
 def build(tag: str) -> None:
     version, prerelease = parse(tag)
-    notes = notes_of(tag)
+    notes = for_owners(os.environ.get("NOTES", ""))
     commit = git("rev-parse", f"{tag}^{{commit}}")
     if git("rev-parse", "HEAD") != commit or git("status", "--porcelain"):
         sys.exit(f"This is not a clean checkout of {tag}.")
@@ -197,7 +193,7 @@ def build(tag: str) -> None:
         sys.exit("The system is not the size it should be.")
     with tempfile.TemporaryDirectory() as temporary:
         content = Path(temporary) / "content"
-        subprocess.run([ROOT / "tools/content.sh", content], check=True)
+        subprocess.run([ROOT / "tools/content.sh", content], env={**os.environ, "VERSION": version}, check=True)
         if (content / "page/version").read_text().split("\n")[0] != version:
             sys.exit(f"The owner page does not say it is {version}.")
         with mounted(image) as system:
@@ -256,10 +252,11 @@ def publish(tag: str) -> None:
     version, prerelease = parse(tag)
     file = OUT / f"art-console-{version}.update"
     with file.open("rb") as f:
-        header, _ = read_header(f.read(START + LONGEST_HEADER), PUBLIC.read_text())
-    options = ["--draft", "--prerelease"] if prerelease else ["--latest"]
-    run("gh", "release", "create", tag, file, "--verify-tag", "--title", tag, "--notes", header["notes"], *options)
-    print(f"{version} is a draft, to test." if prerelease else f"Owners are now offered {version}.")
+        read_header(f.read(START + LONGEST_HEADER), PUBLIC.read_text())
+    if prerelease:  # in case that wasn't selected, because owners are offered the latest release that isn't one
+        run("gh", "release", "edit", tag, "--prerelease")
+    run("gh", "release", "upload", tag, file, "--clobber")
+    print(f"Attached {file.name}")
 
 
 def main() -> None:

@@ -3,6 +3,8 @@
 # fonts, and the games' code. art-console-os's build and tools/release.py both use it.
 #
 #   tools/content.sh FOLDER   FOLDER is /usr/share/art-console in the system
+#
+# VERSION is what the owner page says. Without it, that comes from the last tag.
 set -euo pipefail
 to="$(mkdir -p "$1" && cd "$1" && pwd)"
 cd "$(dirname "$0")/.."
@@ -11,7 +13,7 @@ mkdir -p "$to/page" "$to/games/meet/fonts" "$to/fonts"
 copy() { rsync -rt --delete --exclude .DS_Store --exclude __pycache__ "$@"; }
 copy --exclude /version build/page/ "$to/page/"
 {
-	git describe --tags --match 'v[0-9]*' --dirty=+ | sed 's/^v//'
+	if [[ -n ${VERSION:-} ]]; then echo "$VERSION"; else git describe --tags --match 'v[0-9]*' --dirty=+ | sed 's/^v//'; fi
 	git log -1 --format=%ct
 } >"$to/page/version"
 copy fonts/ "$to/fonts/"

@@ -370,7 +370,9 @@ $("check").addEventListener("click", async () => {
 		if (!answer.ok) throw new Error();
 		const release = await answer.json();
 		const file = release.assets.find(asset => asset.name.endsWith(".update"));
-		if (file && newer(release.tag_name, now?.software ?? ""))
+		const found = newer(release.tag_name, now?.software ?? "");
+		if (found && !file) sayUpdate("A new version is being prepared. Try again in a few minutes.");
+		else if (found)
 			sayUpdate(`Version ${release.tag_name.replace(/^v/, "")} is available. Download it, then choose the file above.`, { textContent: `Download (${size(file.size)})`, href: file.browser_download_url });
 		else sayUpdate("This is the latest version.");
 	} catch {

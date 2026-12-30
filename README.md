@@ -93,17 +93,17 @@ Writing a newer image to a console's card keeps its art, scores, friends and Wi-
 
 Owners select **Check for updates** on the owner page, download the update from GitHub, and choose the file. The console checks its signature, installs it, and restarts. If the new version does not start in three tries, the console goes back to the one it had.
 
-To release one, merge to `main` and push a version tag. The first line of its message is shown to owners:
+To release one:
 
-```bash
-git tag -a v2.1.0 -m "What changed, in a sentence."
-```
+1. Merge to `main`.
+2. On GitHub, open **Releases** and select **Draft a new release**.
+3. Create a tag with the new version, like `v2.1.0`, on `main`.
+4. Describe what changed. Owners see the first line.
+5. Select **Publish release**.
 
-```bash
-git push origin v2.1.0
-```
+GitHub then puts the owner page, fonts and games of the tagged code into a finished system file, signs the result, and attaches it to the release. That takes a few minutes. The owner page offers the release that GitHub marks as the latest.
 
-GitHub then puts the owner page, fonts and games of the tagged code into a finished system file, signs the result, and publishes the release. The owner page offers the release that GitHub marks as the latest. A tag like `v2.1.0-rc.1` makes a draft that only people with write access can see, to test.
+To test first, use a tag like `v2.1.0-rc.1` and select **Set as a pre-release**. Owners are not offered it, but anyone can download it.
 
 The system file is built on a Mac, because building Linux takes hours, and is too large for git. `os.json` names it and has its checksum. Make a new one after changing art-console-os, or adding or removing works in name that xcopy, and commit `os.json`:
 
