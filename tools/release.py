@@ -3,30 +3,33 @@
 # requires-python = ">=3.11"
 # dependencies = ["cryptography>=44"]
 # ///
-"""Release an update that owners install from the owner page.
+"""Release updates that owners install from the owner page. To make one, push a version tag:
 
-    git tag -a v2.0.0 -m "Version 2.0.0"               # in both repositories
+    git tag -a v2.1.0 -m "What changed, in a sentence, for owners"
+    git push origin v2.1.0
+
+.github/workflows/release.yml then runs get-os, build, sign and publish. An update is a whole system:
+the file that os.json names, with the owner page, fonts and games of the tagged code put in. Only
+"os" is for your computer. Use it after art-console-os or name that xcopy's art changed:
+
     ART_RELEASE=1 ../art-console-os/docker/build.sh
-    uv run tools/release.py send "What changed, in a sentence, for owners."
+    uv run tools/release.py os        # upload the system to a draft release, and write os.json
 
-"send" uploads the build to a draft release on GitHub and pushes the tag. That starts
-.github/workflows/release.yml, which runs "sign" and "publish" with the key only GitHub has. To test
-on your own console, tag v2.0.0-rc.1, build without ART_RELEASE, and use send --test. GitHub signs
-that too, but it stays a draft, because a development build lets anyone with a cable log in.
-
-Consoles only install updates signed with the key that matches page/update.pub.
+Consoles only install updates signed with the key that matches page/update.pub. Only GitHub has it.
 """
 
 import argparse
 import gzip
 import hashlib
-import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
-import zlib
+import tempfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
@@ -38,17 +41,31 @@ sys.path.insert(0, str(ROOT / "page"))
 from update import DEVICE, LONGEST_HEADER, MAGIC, SIGNATURE, START, read_header  # noqa: E402
 
 PUBLIC = ROOT / "page/update.pub"
+OS = ROOT / "os.json"  # which system updates are made from
+WORKS = ROOT / "games/name-that-xcopy/works.json"
 SYSTEM = ROOT.parent / "art-console-os/out"
 OUT = ROOT / "build/updates"
 PIECE = 1 << 20
+# What the game says about a work. The rest decides its picture, which is in the system file.
+WORDS = ("title", "year", "note", "level", "others", "url")
+
+
+def run(*command: object, **options) -> str:
+    done = subprocess.run([str(c) for c in command], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True, **options)
+    return done.stdout.strip()
 
 
 def git(*args: str) -> str:
-    return subprocess.run(["git", "-C", ROOT, *args], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+    return run("git", *args)
 
 
-def gh(*args: object) -> None:
-    subprocess.run(["gh", "release", *map(str, args)], cwd=ROOT, check=True)
+def sudo(*command: object) -> str:
+    return run(*([] if os.geteuid() == 0 else ["sudo"]), *command)
+
+
+def sha256(file: Path) -> str:
+    with file.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def parse(tag: str) -> tuple[str, bool]:
@@ -59,86 +76,151 @@ def parse(tag: str) -> tuple[str, bool]:
     return tag[1:], bool(match[2])
 
 
+def pictures() -> str:
+    """Changes when name that xcopy needs other pictures than the system file has."""
+    works = json.loads(WORKS.read_text(encoding="utf-8"))
+    kept = sorted(json.dumps({k: v for k, v in work.items() if k not in WORDS}, sort_keys=True) for work in works)
+    return hashlib.sha256("\n".join(kept).encode()).hexdigest()
+
+
 # ---------------------------------------------------------------- on your computer
 
 
-def skip(source, count: int) -> None:
+def copy(source, out, count: int) -> None:
     while count:
-        count -= len(source.read(min(PIECE, count))) or sys.exit("The card image is too short.")
+        data = source.read(min(PIECE, count)) or sys.exit("The card image is too short.")
+        if out:
+            out.write(data)
+        count -= len(data)
 
 
-def pack(image: Path) -> tuple[bytes, str, int]:
-    """The system's partition from a card image: compressed, its hash and its size."""
-    digest, squeeze, out = hashlib.sha256(), zlib.compressobj(6, wbits=31), io.BytesIO()
-    with gzip.open(image) as card:
+def send_os() -> None:
+    build = "ART_RELEASE=1 ../art-console-os/docker/build.sh"
+    image = SYSTEM / "art-console-sdcard-release.img.gz"
+    try:
+        about = json.loads(image.with_suffix("").with_suffix(".json").read_text())
+    except FileNotFoundError:
+        sys.exit(f"Build the system first: {build}")
+    if not about["release"] or sha256(image) != about["sha256"]:
+        sys.exit(f"{image.name} is not the build it should be. Run {build}")
+    if about["os"].endswith("+"):
+        sys.exit(f"art-console-os had changes that are not committed. Commit them, then run {build}")
+    OUT.mkdir(parents=True, exist_ok=True)
+    file = OUT / f"art-console-os-{about['build']}.img.gz"
+    with gzip.open(image) as card, gzip.GzipFile(file, "wb", 6, mtime=0) as out:
         table = card.read(512)
         entry = table[446 + 16 : 446 + 32]  # partition 2, the first copy of the system
         start, size = (int.from_bytes(entry[at : at + 4], "little") * 512 for at in (8, 12))
         if table[510:] != b"\x55\xaa" or not start or not size:
             sys.exit(f"{image.name} is not a card image.")
-        skip(card, start - 512)
-        left = size
-        while left:
-            data = card.read(min(PIECE, left)) or sys.exit("The card image is too short.")
-            digest.update(data)
-            out.write(squeeze.compress(data))
-            left -= len(data)
-    out.write(squeeze.flush())
-    return out.getvalue(), digest.hexdigest(), size
+        copy(card, None, start - 512)
+        copy(card, out, size)
+    tag = f"os-{about['build']}"
+    print(f"Uploading {file.name} ({file.stat().st_size / 1e6:.0f} MB)", flush=True)
+    notes = f"The system that updates are made from: art-console-os at {about['os']}. Leave this as a draft."
+    # A draft's tag isn't created, so this adds none to the repository.
+    run("gh", "release", "create", tag, file, "--draft", "--prerelease", "--target", "main", "--title", tag, "--notes", notes)
+    record = {"tag": tag, "file": file.name, "sha256": sha256(file), "size": size, "os": about["os"], "pictures": pictures()}
+    OS.write_text(json.dumps(record, indent=1) + "\n")
+    print(f"Wrote {OS.name}. Commit it, and the next version tag uses this system.")
 
 
-def make(about: dict, notes: str, image: Path) -> bytes:
-    """An update with zeros where its signature goes."""
-    packed, digest, size = pack(image)
+# ---------------------------------------------------------------- on GitHub
+
+
+def get_os() -> None:
+    about = json.loads(OS.read_text())
+    run("gh", "release", "download", about["tag"], "--pattern", about["file"], "--dir", OUT, "--clobber")
+    if sha256(OUT / about["file"]) != about["sha256"]:
+        sys.exit(f"{about['file']} is not the file in {OS.name}.")
+
+
+@contextmanager
+def mounted(image: Path):
+    folder = Path(tempfile.mkdtemp())
+    sudo("mount", "-t", "ext4", "-o", "loop,noatime", image, folder)
+    try:
+        yield folder
+    finally:
+        sudo("umount", folder)
+        folder.rmdir()
+
+
+def fill(system: Path, content: Path, built: str) -> None:
+    """Put this repository's part into the system, in place of what it was built with."""
+    share, game = system / "usr/share/art-console", "games/name-that-xcopy"
+    works = {work["id"]: work for work in json.loads((share / game / "works.json").read_text(encoding="utf-8"))}
+    merged = []
+    for work in json.loads(WORKS.read_text(encoding="utf-8")):
+        old = {k: v for k, v in works[work["id"]].items() if k not in WORDS}
+        merged.append(old | {k: v for k, v in work.items() if k not in ("url", "file")})
+    (content / game / "fonts").mkdir(parents=True)
+    (content / game / "works.json").write_text(json.dumps(merged, ensure_ascii=False), encoding="utf-8")
+    for font in (share / game / "fonts").iterdir():
+        shutil.copy(ROOT / "fonts" / font.name, content / game / "fonts")
+    how = ["-rtc", "--chown=root:root", "--chmod=D755,F644"]
+    for folder in ("page", "fonts", "games"):
+        # The game's pictures stay
+        sudo("rsync", *how, "--delete", f"--exclude=/{Path(game).name}/", f"{content}/{folder}/", share / folder)
+    sudo("rsync", *how, f"{content}/{game}/", share / game)
+    sudo("sed", "-i", f"s/^BUILD_ID=.*/BUILD_ID={built}/", system / "usr/lib/os-release")
+    release = (system / "usr/lib/os-release").read_text()
+    if f"BUILD_ID={built}\n" not in release or "VARIANT_ID=release\n" not in release:
+        sys.exit("The system is not a release build.")
+
+
+def notes_of(tag: str) -> str:
+    """The first line of the tag's message, for owners. A tag without one only has the commit's."""
+    # The checkout doesn't always have the tag's own message.
+    git("fetch", "-q", "--force", "origin", f"refs/tags/{tag}:refs/tags/{tag}")
+    if git("cat-file", "-t", f"refs/tags/{tag}") != "tag":
+        return ""
+    return git("for-each-ref", "--format=%(contents:subject)", f"refs/tags/{tag}")[:300]
+
+
+def build(tag: str) -> None:
+    version, prerelease = parse(tag)
+    notes = notes_of(tag)
+    commit = git("rev-parse", f"{tag}^{{commit}}")
+    if git("rev-parse", "HEAD") != commit or git("status", "--porcelain"):
+        sys.exit(f"This is not a clean checkout of {tag}.")
+    if not prerelease and git("merge-base", commit, "origin/main") != commit:
+        sys.exit(f"{tag} is not on main. Merge it first, then tag it again.")
+    about = json.loads(OS.read_text())
+    if about["pictures"] != pictures():
+        sys.exit(f"name that xcopy's works changed, so {OS.name} needs a new system. Run release.py os.")
+    built = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    image = OUT / "system.img"
+    with gzip.open(OUT / about["file"]) as packed, image.open("wb") as out:
+        shutil.copyfileobj(packed, out, PIECE)
+    if image.stat().st_size != about["size"]:
+        sys.exit("The system is not the size it should be.")
+    with tempfile.TemporaryDirectory() as temporary:
+        content = Path(temporary) / "content"
+        subprocess.run([ROOT / "tools/content.sh", content], check=True)
+        if (content / "page/version").read_text().split("\n")[0] != version:
+            sys.exit(f"The owner page does not say it is {version}.")
+        with mounted(image) as system:
+            fill(system, content, built)
+    run("e2fsck", "-fn", image, stderr=subprocess.STDOUT)
     header = {
         "device": DEVICE,
-        "version": about["version"],
-        "build": about["build"],
-        "release": about["release"],
+        "version": version,
+        "build": built,
         "notes": notes,
-        "image_size": size,
-        "image_sha256": digest,
+        "image_size": image.stat().st_size,
+        "image_sha256": sha256(image),
     }
     data = json.dumps(header).encode()
     if len(data) > LONGEST_HEADER:
         sys.exit("The notes are too long.")
-    return MAGIC + bytes(SIGNATURE) + len(data).to_bytes(4, "big") + data + packed
-
-
-def send(notes: str, test: bool) -> None:
-    image = SYSTEM / f"art-console-sdcard{'' if test else '-release'}.img.gz"
-    build = f"{'' if test else 'ART_RELEASE=1 '}../art-console-os/docker/build.sh"
-    try:
-        about = json.loads(image.with_suffix("").with_suffix(".json").read_text())
-    except FileNotFoundError:
-        sys.exit(f"Build the system first: {build}")
-    tag = f"v{about['version']}"
-    if not re.fullmatch(r"v\d+\.\d+\.\d+(-rc\.\d+)?", tag):
-        sys.exit(f"The last build is {about['version']}, which is not a tagged version. Tag it, then run {build}")
-    prerelease = parse(tag)[1]
-    if test and not prerelease:
-        sys.exit("Use a pre-release tag for a test, like v2.0.0-rc.1.")
-    if git("rev-parse", "HEAD") != git("rev-parse", f"{tag}^{{commit}}") or git("status", "--porcelain"):
-        sys.exit(f"This is not a clean checkout of {tag}.")
-    with image.open("rb") as f:
-        if hashlib.file_digest(f, "sha256").hexdigest() != about["sha256"] or about["release"] == test:
-            sys.exit(f"{image.name} is not the build it should be. Run {build}")
-    if PUBLIC.read_text().split() != about["keys"]:
-        sys.exit(f"This build trusts other keys than {PUBLIC.relative_to(ROOT)}. Run {build}")
-    if git("ls-remote", "origin", f"refs/tags/{tag}"):
-        sys.exit(f"{tag} is already on GitHub. Use a new version.")
-    OUT.mkdir(parents=True, exist_ok=True)
-    file = OUT / f"art-console-{about['version']}.unsigned"
-    file.write_bytes(make(about, notes, image))
-    print(f"{file.name}: {file.stat().st_size / 1e6:.0f} MB, built {about['build']}", flush=True)
-    # GitHub needs a branch for a draft whose tag it doesn't have yet. The tag replaces it.
-    options = ["--draft", "--target", "main", "--title", tag, "--notes", notes]
-    gh("create", tag, file, *options, *(["--prerelease"] if prerelease else []))
-    git("push", "origin", f"refs/tags/{tag}")
-    print(f"\nGitHub is signing it: gh run watch\nThen, to get it: gh release download {tag} --pattern '*.update' --dir build/updates")
-
-
-# ---------------------------------------------------------------- on GitHub
+    file = OUT / f"art-console-{version}.unsigned"
+    with file.open("wb") as out:
+        out.write(MAGIC + bytes(SIGNATURE) + len(data).to_bytes(4, "big") + data)
+        with image.open("rb") as f, gzip.GzipFile("", "wb", 6, out, mtime=0) as packed:
+            shutil.copyfileobj(f, packed, PIECE)
+    image.unlink()
+    print(f"Built {version} ({file.stat().st_size / 1e6:.0f} MB) on art-console-os {about['os']}")
 
 
 def load_key() -> Ed25519PrivateKey:
@@ -155,50 +237,19 @@ def load_key() -> Ed25519PrivateKey:
     return key
 
 
-def check_system(file: Path, begins: int, header: dict) -> None:
-    """The system in the file has to be the one the header describes."""
-    digest, size = hashlib.sha256(), 0
-    with file.open("rb") as f:
-        f.seek(begins)
-        try:
-            with gzip.open(f) as system:
-                while data := system.read(PIECE):
-                    digest.update(data)
-                    size += len(data)
-        except (OSError, EOFError, zlib.error) as error:
-            sys.exit(f"The system in this update is damaged: {error}")
-    if size != header["image_size"] or digest.hexdigest() != header["image_sha256"]:
-        sys.exit("The system in this update is damaged.")
-
-
 def sign(tag: str) -> None:
-    version, prerelease = parse(tag)
-    commit = git("rev-parse", f"{tag}^{{commit}}")
-    if git("rev-parse", "HEAD") != commit:
-        sys.exit(f"This is not a checkout of {tag}.")
-    if not prerelease and git("merge-base", commit, "origin/main") != commit:
-        sys.exit(f"{tag} is not on main. Merge it first, then tag it again.")
-    file = OUT / f"art-console-{version}.unsigned"
-    with file.open("rb") as f:
-        start = f.read(START + LONGEST_HEADER)
-    length = int.from_bytes(start[START - 4 : START], "big")
-    data = start[START : START + length]
-    if not start.startswith(MAGIC) or len(data) != length:
-        sys.exit("This is not an update.")
-    header = json.loads(data)
-    if header["version"] != version or header["device"] != DEVICE:
-        sys.exit(f"This update says it is {header['version']} for {header['device']}, not {version} for {DEVICE}.")
-    if not header["release"] and not prerelease:
-        sys.exit("This is a development build, so it cannot be released.")
-    check_system(file, START + length, header)
-    signature = load_key().sign(MAGIC + data)
+    """Put the signature in the update that "build" made."""
+    file = OUT / f"art-console-{parse(tag)[0]}.unsigned"
     with file.open("rb+") as f:
+        start = f.read(START + LONGEST_HEADER)
+        header = start[START : START + int.from_bytes(start[START - 4 : START], "big")]
+        signature = load_key().sign(MAGIC + header)
         f.seek(len(MAGIC))
         f.write(signature)
         f.seek(0)
         read_header(f.read(START + LONGEST_HEADER), PUBLIC.read_text())  # as a console will
     file.rename(file.with_suffix(".update"))
-    print(f"Signed {version}, built {header['build']}, {'for owners' if header['release'] else 'for testing'}.")
+    print(f"Signed {file.stem}")
 
 
 def publish(tag: str) -> None:
@@ -206,26 +257,22 @@ def publish(tag: str) -> None:
     file = OUT / f"art-console-{version}.update"
     with file.open("rb") as f:
         header, _ = read_header(f.read(START + LONGEST_HEADER), PUBLIC.read_text())
-    gh("upload", tag, file, "--clobber")
-    gh("delete-asset", tag, f"art-console-{version}.unsigned", "--yes")
-    if not header["release"]:
-        return print("This is a development build, so it stays a draft.")
-    gh("edit", tag, "--draft=false", *(["--prerelease"] if prerelease else ["--latest"]))
-    print("Published. " + ("Owners are not offered pre-releases." if prerelease else "Owners are now offered it."))
+    options = ["--draft", "--prerelease"] if prerelease else ["--latest"]
+    run("gh", "release", "create", tag, file, "--verify-tag", "--title", tag, "--notes", header["notes"], *options)
+    print(f"{version} is a draft, to test." if prerelease else f"Owners are now offered {version}.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="do", required=True)
-    sending = commands.add_parser("send", help="upload the last build, and have GitHub sign it")
-    sending.add_argument("notes", nargs="?", default="", help="what changed, in a sentence, for owners")
-    sending.add_argument("--test", action="store_true", help="the development build, for your own console")
-    for name in ("sign", "publish"):
+    commands.add_parser("os", help="upload the system that updates are made from")
+    commands.add_parser("get-os", help="run by the release workflow")
+    for name in ("build", "sign", "publish"):
         commands.add_parser(name, help="run by the release workflow").add_argument("tag")
     args = parser.parse_args()
-    if args.do == "send":
-        return send(args.notes, args.test)
-    {"sign": sign, "publish": publish}[args.do](args.tag)
+    if args.do in ("os", "get-os"):
+        return {"os": send_os, "get-os": get_os}[args.do]()
+    {"build": build, "sign": sign, "publish": publish}[args.do](args.tag)
 
 
 if __name__ == "__main__":

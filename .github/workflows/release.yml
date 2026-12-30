@@ -1,6 +1,7 @@
-# Pushing a version tag signs the update that tools/release.py uploaded to that version's draft release.
+# Pushing a version tag builds an update for consoles from the tagged code and the system file in
+# os.json, and signs it.
 #   v2.0.0         published, and offered to owners
-#   v2.0.0-rc.1    a pre-release. A development build stays a draft, which only we can see.
+#   v2.0.0-rc.1    a pre-release, to test. It stays a draft, which only we can see.
 # The signing key is only in the "release" environment, which only version tags can use.
 name: Release
 
@@ -15,10 +16,10 @@ concurrency: release
 jobs:
   release:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment: release
     permissions:
-      contents: write # to read the draft, and publish it
+      contents: write # to read the system file's draft, and create the release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,11 +29,13 @@ jobs:
         with:
           version: 0.13.10
           enable-cache: false
-      - name: Get the build
-        run: gh release download "$GITHUB_REF_NAME" --pattern "*.unsigned" --dir build/updates
+      - name: Get the system
+        run: uv run --locked --script tools/release.py get-os
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Check and sign
+      - name: Build
+        run: uv run --locked --script tools/release.py build "$GITHUB_REF_NAME"
+      - name: Sign
         run: uv run --locked --script tools/release.py sign "$GITHUB_REF_NAME"
         env:
           UPDATE_KEY: ${{ secrets.UPDATE_KEY }}

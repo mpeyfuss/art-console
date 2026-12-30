@@ -93,29 +93,31 @@ Writing a newer image to a console's card keeps its art, scores, friends and Wi-
 
 Owners select **Check for updates** on the owner page, download the update from GitHub, and choose the file. The console checks its signature, installs it, and restarts. If the new version does not start in three tries, the console goes back to the one it had.
 
-GitHub signs updates, with the same key as version 1.0.0. The key is only in the repository's `release` environment, which only version tags can use. Its public half is `page/update.pub`. GitHub cannot show the key, so keep the copy in your password manager: without one, consoles can only be updated by writing their cards again.
-
-1. Merge to `main`, and tag the version in both repositories:
+To release one, merge to `main` and push a version tag. The first line of its message is shown to owners:
 
 ```bash
-git tag -a v2.0.0 -m "Version 2.0.0"
+git tag -a v2.1.0 -m "What changed, in a sentence."
 ```
 
-2. Build it:
+```bash
+git push origin v2.1.0
+```
+
+GitHub then puts the owner page, fonts and games of the tagged code into a finished system file, signs the result, and publishes the release. The owner page offers the release that GitHub marks as the latest. A tag like `v2.1.0-rc.1` makes a draft that only people with write access can see, to test.
+
+The system file is built on a Mac, because building Linux takes hours, and is too large for git. `os.json` names it and has its checksum. Make a new one after changing art-console-os, or adding or removing works in name that xcopy, and commit `os.json`:
 
 ```bash
 ART_RELEASE=1 ../art-console-os/docker/build.sh
 ```
 
-3. Send it. This uploads the build to a draft release and pushes art-console's tag. GitHub then checks it, signs it and publishes the release, and the owner page offers it:
-
 ```bash
-uv run tools/release.py send "What changed, in a sentence."
+uv run tools/release.py os
 ```
 
-4. Push the tag in art-console-os.
+This uploads it to a draft release. Keep that draft: releases are built from it.
 
-To test on your own console, tag `v2.0.0-rc.1`, build without `ART_RELEASE`, and use `send --test`. GitHub signs it, but it stays a draft that only you can see. Do not publish it: it lets anyone with a cable log in.
+Updates are signed with the same key as version 1.0.0. The key is only in the repository's `release` environment on GitHub, which only version tags can use. Its public half is `page/update.pub`. GitHub cannot show the key, so keep the copy in your password manager: without one, consoles can only be updated by writing their cards again.
 
 Updates cannot replace the bootloader.
 

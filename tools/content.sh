@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Collects what this repository puts on a console, except name that xcopy's art: the owner page, the
+# fonts, and the games' code. art-console-os's build and tools/release.py both use it.
+#
+#   tools/content.sh FOLDER   FOLDER is /usr/share/art-console in the system
+set -euo pipefail
+to="$(mkdir -p "$1" && cd "$1" && pwd)"
+cd "$(dirname "$0")/.."
+tools/build_page.py
+mkdir -p "$to/page" "$to/games/meet/fonts" "$to/fonts"
+copy() { rsync -rt --delete --exclude .DS_Store --exclude __pycache__ "$@"; }
+copy --exclude /version build/page/ "$to/page/"
+{
+	git describe --tags --match 'v[0-9]*' --dirty=+ | sed 's/^v//'
+	git log -1 --format=%ct
+} >"$to/page/version"
+copy fonts/ "$to/fonts/"
+cp "games/name-that-xcopy/name that xcopy.pygame" games/meet/*.pygame "$to/games/"
+copy --exclude /fonts/ --exclude /you.png games/meet/meet/ "$to/games/meet/"
+cp fonts/{HostGrotesk-SemiBold,HostGrotesk-Regular,GeistMono-Regular}.ttf "$to/games/meet/fonts/"

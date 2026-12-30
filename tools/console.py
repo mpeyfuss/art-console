@@ -86,10 +86,10 @@ GROUPS: dict[str, list[Task]] = {
             ["env ART_RELEASE=1 ../art-console-os/docker/build.sh"],
         ),
         Task(
-            "Send a test update",
-            "Uploads the last development build to a draft release and pushes its tag, so that GitHub signs it. "
-            "Tag a pre-release first, like v2.0.0-rc.1, then build.",
-            ["tools/release.py send --test"],
+            "Upload the system for updates",
+            "Uploads the last build to sell to a draft release on GitHub, and names it in os.json. GitHub makes "
+            "updates from it. Only needed after art-console-os or the works in name that xcopy changed.",
+            ["tools/release.py os"],
         ),
     ],
     "Development": [
