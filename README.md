@@ -210,4 +210,16 @@ MEET_SAVE=build/meet-two.json uv run --no-project --python 3.13 --with pygame==2
 
 ## License
 
-[MIT](LICENSE), except the fonts in `fonts/`, which are under the SIL Open Font License. The owner page uses [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm), which is downloaded at build time and installed on each console. Part of it is licensed under the GPL, so distributing a console requires including that license and a link to the source. `ffmpeg/ABOUT.txt` on the console names the license and links to the source. The system has its own licenses: see art-console-os. No artworks are included in this repository. The ones that name that xcopy downloads are CC0.
+[MIT](LICENSE), except the fonts in `fonts/`, which are under the SIL Open Font License. The owner page uses [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm), which is downloaded at build time and installed on each console. Part of it is under the GPL, so distributing a console requires including its licenses and offering its source. The console lists the licenses of everything on it at http://10.10.10.10/licenses.html, with links to the source.
+
+After changing ffmpeg.wasm's version, run this and commit `page/licenses/`. The second command uploads the source to GitHub:
+
+```bash
+python3 tools/licenses.py
+```
+
+```bash
+python3 tools/licenses.py publish
+```
+
+The system's licenses are in art-console-os. No artworks are included in this repository. The ones that name that xcopy downloads are CC0.

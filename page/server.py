@@ -52,6 +52,8 @@ TYPES = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
 }
+# The licenses of the page and the games, and those of the system (art-console-os)
+LICENSES = HERE / "licenses", HERE.parent / "licenses"
 # {works} is where HTML works run. A browser treats another port as another website. {updates} is where
 # the page downloads updates.
 POLICY = (
@@ -296,6 +298,19 @@ class Menu:
             print("menu:", error, flush=True)
 
 
+def listed(folder: Path) -> dict:
+    """The programs a folder has the licenses of, and where their source is."""
+    try:
+        return json.loads(next(folder.glob("*.json")).read_text(encoding="utf-8"))
+    except (StopIteration, OSError, ValueError):
+        return {"source": "", "programs": []}
+
+
+def licenses() -> dict:
+    page, system = map(listed, LICENSES)
+    return {"page": page, "system": system | {"commit": first_line(LICENSES[1] / "commit")}}
+
+
 def first_line(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8").strip().split("\n")[0]
@@ -394,6 +409,15 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(urlsplit(self.path).path)
         if path == "/api/state":
             return self.json(self.state())
+        if path == "/api/licenses":
+            return self.json(licenses())
+        if path.startswith("/licenses/"):
+            # Only names in the lists, so nothing else can be read
+            name = path.removeprefix("/licenses/")
+            file = next((folder / name for folder in LICENSES for p in listed(folder)["programs"] if p["file"] == name), None)
+            if not file or not file.is_file():
+                return self.reply(404, b"Not found", "text/plain")
+            return self.reply(200, file.read_bytes(), "text/plain; charset=utf-8", "no-cache")
         root, name = HERE / "www", path.lstrip("/") or "index.html"
         if path.startswith("/art/"):
             root, name = self.library.root, path.removeprefix("/art/")

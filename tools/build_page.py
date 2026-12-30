@@ -8,8 +8,7 @@
     uv run tools/build_page.py             # -> build/page/
 
 It converts videos in the owner's browser with ffmpeg.wasm, which this downloads once (about 45 MB)
-so the console can serve it with no internet. ffmpeg.wasm's converter is GPL, and its parts are listed
-in build/page/www/ffmpeg/ABOUT.txt.
+so the console can serve it with no internet. After changing its version, run tools/licenses.py.
 """
 
 import base64
@@ -39,13 +38,6 @@ PACKAGES = {
         ["ffmpeg-core.js", "ffmpeg-core.wasm"],
     ),
 }
-ABOUT = f"""\
-ffmpeg.wasm {VERSION}, unchanged, from https://www.npmjs.com/org/ffmpeg
-Source: https://github.com/ffmpegwasm/ffmpeg.wasm
-
-ffmpeg.js, 43.ffmpeg.js: MIT
-ffmpeg-core.js, ffmpeg-core.wasm: GPL-2.0-or-later. They contain FFmpeg and x264.
-"""
 
 
 def package(name: str, digest: str) -> bytes:
@@ -95,7 +87,6 @@ def main() -> None:
         with tarfile.open(fileobj=io.BytesIO(data)) as tar:
             for wanted in PACKAGES[name][1]:
                 (engine / wanted).write_bytes(tar.extractfile(f"package/dist/umd/{wanted}").read())
-    (engine / "ABOUT.txt").write_text(ABOUT)
     (OUT / "www" / "fonts").mkdir()
     for font in ("HostGrotesk-Display", "HostGrotesk-SemiBold", "HostGrotesk-Regular", "GeistMono-Regular"):
         shutil.copy(FONTS / f"{font}.ttf", OUT / "www" / "fonts")

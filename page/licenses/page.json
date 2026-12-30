@@ -1,0 +1,125 @@
+{
+ "source": "https://github.com/mpeyfuss/art-console/releases/tag/source-ffmpeg-wasm-0.13.0",
+ "programs": [
+  {
+   "name": "Art Console",
+   "version": "",
+   "license": "MIT",
+   "file": "Art-Console.txt"
+  },
+  {
+   "name": "Host Grotesk",
+   "version": "",
+   "license": "OFL-1.1",
+   "file": "Host-Grotesk.txt"
+  },
+  {
+   "name": "Geist Mono",
+   "version": "",
+   "license": "OFL-1.1",
+   "file": "Geist-Mono.txt"
+  },
+  {
+   "name": "ffmpeg.wasm",
+   "version": "0.13.0",
+   "license": "MIT, GPL-2.0+ (core)",
+   "file": "ffmpeg.wasm.txt"
+  },
+  {
+   "name": "FFmpeg",
+   "version": "9.0.2",
+   "license": "GPL-2.0+",
+   "file": "FFmpeg.txt"
+  },
+  {
+   "name": "x264",
+   "version": "b35605ace3",
+   "license": "GPL-2.0+",
+   "file": "x264.txt"
+  },
+  {
+   "name": "libvpx",
+   "version": "1.17.0",
+   "license": "BSD-3-Clause",
+   "file": "libvpx.txt"
+  },
+  {
+   "name": "lame",
+   "version": "3.100",
+   "license": "LGPL-2.0+",
+   "file": "lame.txt"
+  },
+  {
+   "name": "ogg",
+   "version": "1.3.6",
+   "license": "BSD-3-Clause",
+   "file": "ogg.txt"
+  },
+  {
+   "name": "theora",
+   "version": "1.2.0",
+   "license": "BSD-3-Clause",
+   "file": "theora.txt"
+  },
+  {
+   "name": "opus",
+   "version": "1.6.1",
+   "license": "BSD-3-Clause",
+   "file": "opus.txt"
+  },
+  {
+   "name": "vorbis",
+   "version": "1.3.7",
+   "license": "BSD-3-Clause",
+   "file": "vorbis.txt"
+  },
+  {
+   "name": "zlib",
+   "version": "1.3.2",
+   "license": "Zlib",
+   "file": "zlib.txt"
+  },
+  {
+   "name": "libwebp",
+   "version": "1.6.0",
+   "license": "BSD-3-Clause",
+   "file": "libwebp.txt"
+  },
+  {
+   "name": "freetype",
+   "version": "2.14.3",
+   "license": "FTL or GPL-2.0+",
+   "file": "freetype.txt"
+  },
+  {
+   "name": "fribidi",
+   "version": "1.0.17",
+   "license": "LGPL-2.1+",
+   "file": "fribidi.txt"
+  },
+  {
+   "name": "harfbuzz",
+   "version": "14.5.0",
+   "license": "MIT",
+   "file": "harfbuzz.txt"
+  },
+  {
+   "name": "libass",
+   "version": "0.17.5",
+   "license": "ISC",
+   "file": "libass.txt"
+  },
+  {
+   "name": "zimg",
+   "version": "3.0.6",
+   "license": "WTFPL",
+   "file": "zimg.txt"
+  },
+  {
+   "name": "dav1d",
+   "version": "1.5.4",
+   "license": "BSD-2-Clause",
+   "file": "dav1d.txt"
+  }
+ ]
+}

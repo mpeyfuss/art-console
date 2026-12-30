@@ -15,6 +15,7 @@ h2 { margin: 0; padding: 14px 20px; font-size: 20px; font-weight: 600; border-bo
 ul, ol { list-style: none; margin: 0; padding: 0 }
 
 header { padding: 20px }
+header + section { border-top: var(--line) }
 #status { margin: 20px 0 0 }
 
 button { font: 600 15px Grotesk, sans-serif; padding: 7px 12px; border: var(--line); border-radius: 0; background: #fff; color: #000; cursor: pointer }
@@ -55,6 +56,13 @@ section:last-child { border-bottom: 0 }
 #update { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 12px 20px; border-top: var(--line) }
 #update::before { content: ""; position: absolute; inset: 0; background: var(--highlight); transform: scaleX(var(--done, 0)); transform-origin: left; z-index: -1 }
 #update-says { margin: 0 }
+
+a { color: inherit; text-underline-offset: 3px }
+a:hover { background: var(--highlight) }
+.note { margin: 0; padding: 12px 20px; border-top: var(--line) }
+.about { margin: 0; padding: 14px 20px; border-bottom: var(--line) }
+.licenses li { display: grid; grid-template-columns: 1fr 1.6fr; gap: 20px; padding: 10px 20px; overflow-wrap: anywhere }
+.licenses li + li { border-top: var(--line) }
 
 dialog { max-width: 440px; padding: 0; border: var(--line); border-radius: 0; color: #000 }
 dialog::backdrop { background: rgb(0 0 0 / .5) }
