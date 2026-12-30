@@ -9,6 +9,7 @@ browser (www/app.js), so all this does is keep the files and the list that the m
 """
 
 import base64
+import fcntl
 import json
 import mimetypes
 import os
@@ -22,6 +23,7 @@ import threading
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -94,6 +96,15 @@ class Library:
         self.incoming = userdata / "system" / "art-console" / "incoming"
         self.lock = threading.RLock()
 
+    @contextmanager
+    def writing(self):
+        """The owner page and One Line can both change the list, in separate processes."""
+        with self.lock:
+            self.root.mkdir(parents=True, exist_ok=True)
+            with (self.root / ".library.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                yield
+
     def read(self) -> ET.Element:
         file = self.root / "gamelist.xml"
         try:
@@ -163,7 +174,7 @@ class Library:
         if not work or (work.suffix == ".mp4" and "poster.jpg" not in sent):
             raise Problem("Upload incomplete. Try again.")
         title, artist, year = clean(title) or "Untitled", clean(artist), year_of(year)
-        with self.lock:
+        with self.writing():
             root = self.root
             (root / "images").mkdir(parents=True, exist_ok=True)
             base = slug = slugify(title)
@@ -201,19 +212,19 @@ class Library:
                 put(game, "developer", artist)
                 put(game, "releasedate", year and f"{year}0101T000000")
 
-        with self.lock:
+        with self.writing():
             self.must_have([work_id])
             self.change(edit)
 
     def reorder(self, ids: list[str]) -> None:
-        with self.lock:
+        with self.writing():
             if sorted(ids) != sorted(i for i, _ in self.entries()):
                 raise Problem("The list is out of date. Reload the page.")
             order = {work_id: i for i, work_id in enumerate(ids, 1)}
             self.change(lambda work_id, game: put(game, "sortname", f"{order.get(work_id, 999):03d}"))
 
     def remove(self, ids: list[str]) -> None:
-        with self.lock:
+        with self.writing():
             self.must_have(ids)
             doomed = {work_id: game for work_id, game in self.entries() if work_id in ids}
             self.change(lambda work_id, _: work_id not in doomed)
@@ -745,7 +756,8 @@ def main() -> None:
     if not test and not userdata.is_mount():
         sys.exit("ART-DATA is not mounted. Cannot store art on the system partition.")
     library = Library(userdata)
-    library.show_hint()
+    with library.writing():
+        library.show_hint()
     shutil.rmtree(library.incoming, ignore_errors=True)  # from uploads that stopped
     Handler.library, Handler.menu = library, Menu(real=not test)
     Handler.updater = Updater(userdata, real=not test)

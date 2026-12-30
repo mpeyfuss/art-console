@@ -1,0 +1,431 @@
+"""One Line. Steer a moving pen until you lift it or run out of ink."""
+
+import io
+import math
+import os
+import random
+import re
+import shutil
+import sys
+import xml.etree.ElementTree as ET
+from array import array
+from collections import deque
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+
+import pygame
+from pygame import Vector2 as Point
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent if HERE.name == "games" else HERE.parent.parent
+ON_CONSOLE = ROOT == Path("/usr/share/art-console")
+USERDATA = Path(os.environ.get("ART_CONSOLE_USERDATA", "/userdata" if ON_CONSOLE else ROOT / "build/one-line"))
+sys.path.insert(0, str(ROOT / "page"))
+from server import EMPTY, KEEP_FREE, Library, put
+
+SIZE = 720, 480
+CENTER = Point(360, 240)
+PAPER, INK, YELLOW = "#ffffff", "#000000", "#ffe500"
+MODES = ("Plotter", "Ribbon", "Echo", "Symmetry", "Interference")
+BACKGROUNDS = ("#f8f3e6", "#fff4de", "#101332", "#f5eedf", "#fbfaf5")
+RED, BLUE, GOLD, TEAL, PINK = "#ee3827", "#203abb", "#ffae16", "#08796e", "#f85e96"
+PALETTE = (BLUE, RED, TEAL, GOLD, PINK)
+SPEED = 114  # pixels per second. One pixel per simulation step.
+CAPACITY, REFILL = 2400, 520
+BACK = (pygame.K_b, pygame.K_ESCAPE)
+GO = (pygame.K_a, pygame.K_RETURN)
+
+
+class Brush:
+    """Keep just the print at double resolution and the last ends of the strokes."""
+
+    def __init__(self, mode):
+        self.mode = mode
+        self.paper = pygame.Surface((1440, 960), 0, 32)
+        self.paper.fill(BACKGROUNDS[mode])
+        self.ends = {}
+        self.edge = None
+        self.history = deque(maxlen=49)
+        self.colors = set()
+
+    def stroke(self, index, pos, color, width):
+        end = round(2 * pos.x), round(2 * pos.y)
+        start = self.ends.get(index, end)
+        self.ends[index] = end
+        self.colors.add(color)
+        # Widths are in print pixels. Round off the ends of broad strokes.
+        pygame.draw.line(self.paper, color, start, end, width)
+        if width >= 4:
+            pygame.draw.circle(self.paper, color, end, width // 2)
+
+    def mark(self, pos, normal, length, dots):
+        color = PALETTE[dots % len(PALETTE)]
+        if self.mode == 0:
+            width = (3, 6, 2, 4)[dots % 4]
+            self.stroke(0, pos, "#1b1a18", width)
+            if dots % 4 == 2:
+                self.stroke(1, pos + normal * (6 + 3 * math.sin(length / 42)), "#1b1a18", 2)
+            else:
+                self.ends.pop(1, None)
+        elif self.mode == 1:
+            # Join successive cross sections of the ribbon, including the narrow gold edge.
+            twist = math.sin(length / 65 + 0.9)
+            if twist < 0:
+                color = PALETTE[(dots + 1) % len(PALETTE)]
+            edge = [pos * 2 + normal * (twist * w) for w in (-33, 27, 33)]
+            if self.edge:
+                a, b, c = self.edge
+                pygame.draw.polygon(self.paper, color, (a, b, edge[1], edge[0]))
+                pygame.draw.polygon(self.paper, "#ffdb71", (b, c, edge[2], edge[1]))
+                self.colors.update((color, "#ffdb71"))
+            self.edge = edge
+        elif self.mode == 2:
+            self.history.appendleft((pos, dots))
+            neon = ("#69efff", "#ff78a8", "#ffe176", "#ae93ff")
+            for i in reversed(range(7)):
+                if len(self.history) > i * 8:
+                    past, phase = self.history[i * 8]
+                    offset = Point(-5, 6).rotate(phase * 47) * i
+                    self.stroke(i, past + offset, neon[(i + phase) % 4], 5 if i == 0 else 2)
+        elif self.mode == 3:
+            x, y = pos - CENTER
+            for i, delta in enumerate(((x, y), (-x, y), (x, -y), (-x, -y))):
+                self.stroke(i, CENTER + delta, color, 4)
+        else:
+            spacing = 3.3 + 0.65 * math.sin(length / 42)
+            for i in range(-12, 13):
+                self.stroke(i, pos + normal * (i * spacing), ("#16151a", BLUE)[dots % 2], 2)
+
+
+def sample(mode):
+    """Print a continuous looping path with the same pen as the game."""
+    brush = Brush(mode)
+    previous = None
+    for n in range(3000):
+        t = n * math.tau / 3000
+        pos = CENTER + Point(
+            187 * math.cos(3 * t) + 105 * math.cos(7 * t + 1), 111 * math.sin(3 * t) - 71 * math.sin(7 * t + 1)
+        )
+        if previous is not None:
+            brush.mark(pos, (pos - previous).normalize().rotate(90), n, n // 750)
+        previous = pos
+    return brush.paper
+
+
+class Drawing:
+    def __init__(self, mode):
+        self.brush = Brush(mode)
+        # Give the player a straight shot at the first dot as they learn to steer.
+        self.direction = Point(1, 0).rotate(random.uniform(-45, 45))
+        self.pos = CENTER - self.direction * 136
+        self.target = CENTER + self.direction * 92
+        self.ink = CAPACITY
+        self.length = self.turns = self.dots = 0
+        self.steer = self.fraction = 0
+
+    def advance(self, seconds, steer, tight):
+        """Integrate in equal steps so the curve and ink use don't depend on frame rate."""
+        if not self.ink:
+            return
+        self.fraction += SPEED * seconds
+        steps = int(self.fraction)
+        self.fraction -= steps
+        for _ in range(steps):
+            if steer and steer != self.steer:
+                self.turns += 1
+            self.steer = steer
+            self.direction.rotate_ip(steer * (2.65 if tight else 0.92))
+            # Bounce the pen off the margins. Never draw a jump across the paper.
+            for axis, side in enumerate(SIZE):
+                if not 16 <= self.pos[axis] + self.direction[axis] <= side - 16:
+                    self.direction[axis] *= -1
+            self.pos = self.pos + self.direction
+            self.length += 1
+            self.ink -= 1
+            self.brush.mark(self.pos, self.direction.rotate(90), self.length, self.dots)
+            if self.pos.distance_to(self.target) <= 16:
+                self.dots += 1
+                self.ink = min(CAPACITY, self.ink + REFILL)
+                while True:
+                    target = Point(random.randint(60, 660), random.randint(60, 420))
+                    if 165 <= self.pos.distance_to(target) <= 420:
+                        self.target = target
+                        break
+            if not self.ink:
+                break
+
+
+def next_number(root):
+    numbers = (re.fullmatch(r"one-line-(\d+)\.png", p.name) for p in root.glob("one-line-*.png"))
+    return 1 + max((int(m[1]) for m in numbers if m), default=0)
+
+
+def save(library, drawing, day):
+    """Commit the PNG before the menu entry. Don't replace a broken collection with a new one."""
+    if ON_CONSOLE and not library.userdata.is_mount():
+        raise OSError("Art storage is not mounted")
+    png = io.BytesIO()
+    pygame.image.save(drawing.brush.paper, png, "print.png")
+    root = library.root
+    with library.writing():
+        if shutil.disk_usage(root).free < KEEP_FREE + png.tell():
+            raise OSError("Not enough space")
+        file = root / "gamelist.xml"
+        games = ET.parse(file).getroot() if file.exists() else ET.Element("gameList")
+        for game in games.findall("game"):
+            if game.findtext("path") == f"./{EMPTY}":
+                games.remove(game)
+        number = next_number(root)
+        image = root / f"one-line-{number:04d}.png"
+        game = ET.SubElement(games, "game")
+        put(game, "path", f"./{image.name}")
+        put(game, "image", f"./{image.name}")
+        put(game, "name", f"One Line #{number:04d}")
+        put(game, "sortname", f"{len(games):03d}")
+        put(game, "genre", MODES[drawing.brush.mode])
+        put(game, "releasedate", day.strftime("%Y%m%dT000000"))
+        put(
+            game,
+            "desc",
+            f"Generated on Art Console. {drawing.length:,} px, {drawing.turns} turns, "
+            f"{len(drawing.brush.colors)} colors.",
+        )
+        out = image.open("xb")
+        try:
+            with out:
+                out.write(png.getbuffer())
+            library.write(games)
+        except OSError:
+            image.unlink(missing_ok=True)
+            raise
+    return number
+
+
+@lru_cache(None)
+def font(face, size):
+    return pygame.font.Font(str(ROOT / "fonts" / f"{face}.ttf"), size)
+
+
+@lru_cache(5)
+def preview(mode):
+    return pygame.transform.smoothscale(sample(mode), (444, 296))
+
+
+def chimes():
+    """A rising pentatonic scale, one note for each refill."""
+    try:
+        pygame.mixer.init(22050, -16, 1, 512, allowedchanges=0)
+    except pygame.error:
+        return []
+    notes = []
+    for hz in (392, 440, 523, 587, 659, 784):
+        wave = array("h", (int(5500 * math.sin(i * math.tau * hz / 22050) * (1 - i / 6000) ** 2) for i in range(6000)))
+        notes.append(pygame.mixer.Sound(buffer=wave))
+    return notes
+
+
+class Game:
+    def __init__(self, screen, library, notes=()):
+        self.screen, self.library = screen, library
+        self.notes = notes
+        self.mode = 0
+        self.state = "menu"
+        self.drawing = None
+
+    def start(self):
+        self.drawing = Drawing(self.mode)
+        self.print = pygame.Surface(SIZE, 0, 32)
+        self.print.fill(BACKGROUNDS[self.mode])
+        self.state = "draw"
+        self.saved = self.error = False
+
+    def finish(self):
+        self.state = "proof"
+        self.day = date.today()
+        self.number = next_number(self.library.root)
+        pygame.transform.smoothscale(self.drawing.brush.paper, SIZE, self.print)
+        self.proof = pygame.transform.smoothscale(self.drawing.brush.paper, (480, 320))
+
+    def press(self, key):
+        if self.state == "menu":
+            if key in BACK:
+                self.state = "exit"
+            elif key in GO:
+                self.start()
+            elif key in (pygame.K_UP, pygame.K_DOWN):
+                self.mode = (self.mode + (1 if key == pygame.K_DOWN else -1)) % len(MODES)
+        elif self.state == "draw":
+            if key in BACK:
+                self.finish()
+        elif self.state == "view":
+            if key in (*BACK, *GO, pygame.K_x):
+                self.state = "proof"
+        elif self.state == "discard":
+            if key in GO:
+                self.state = "menu"
+            elif key in BACK:
+                self.state = "proof"
+        elif self.state == "proof":
+            if key == pygame.K_x:
+                self.state = "view"
+            elif key == pygame.K_y and not self.saved and self.drawing.ink:
+                self.state = "draw"
+                self.error = False
+            elif key in BACK:
+                self.state = "menu" if self.saved else "discard"
+            elif key in GO:
+                if self.saved:
+                    self.start()
+                else:
+                    try:
+                        self.number = save(self.library, self.drawing, self.day)
+                        self.saved, self.error = True, False
+                    except (OSError, ET.ParseError, pygame.error) as error:
+                        print("One Line:", error, flush=True)
+                        self.error = True
+
+    def update(self, seconds, keys):
+        if self.state != "draw":
+            return
+        d = self.drawing
+        dots = d.dots
+        d.advance(min(seconds, 0.05), int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT]), keys[pygame.K_a])
+        if d.dots != dots and self.notes:
+            self.notes[dots % len(self.notes)].play()
+        # Only resample the paper around the nib, including its widest possible trail.
+        x, y = round(d.pos.x), round(d.pos.y)
+        points = [(x, y)]
+        if self.mode == 3:
+            points.extend([(720 - x, y), (x, 480 - y), (720 - x, 480 - y)])
+        for x, y in points:
+            rect = pygame.Rect(x - 110, y - 110, 220, 220).clip(self.print.get_rect())
+            paper = d.brush.paper.subsurface(rect.x * 2, rect.y * 2, rect.w * 2, rect.h * 2)
+            pygame.transform.smoothscale(paper, rect.size, self.print.subsurface(rect))
+        if not d.ink:
+            self.finish()
+
+    def text(self, words, x, y, size=24, face="HostGrotesk-SemiBold", anchor="midleft"):
+        image = font(face, size).render(words, True, INK)
+        self.screen.blit(image, image.get_rect(**{anchor: (x, y)}))
+
+    def rule(self, x, y, w, h=2):
+        self.screen.fill(INK, (x, y, w, h))
+
+    def footer(self, *actions):
+        self.rule(10, 410, 700)
+        for i, action in enumerate(actions):
+            x, end = 10 + 700 * i // len(actions), 10 + 700 * (i + 1) // len(actions)
+            if i:
+                self.rule(x - 1, 412, 2, 58)
+            self.text(action, (x + end) // 2, 441, 23, anchor="center")
+
+    def menu(self):
+        self.rule(264, 10, 2, 400)
+        self.text("One Line", 20, 55, 59, "HostGrotesk-Display")
+        for i, name in enumerate(MODES):
+            top = 100 + i * 62
+            self.rule(10, top, 254)
+            if self.mode == i:
+                self.screen.fill(YELLOW, (10, top + 2, 254, 60))
+            self.text(name, 22, top + 31, 30)
+            self.text(f"0{i + 1}", 250, top + 31, 20, "GeistMono-Regular", "midright")
+        self.screen.blit(preview(self.mode), (266, 10))
+        self.rule(266, 306, 444)
+        self.text("Left / Right to steer. Hold A to turn tighter.", 278, 334, 21)
+        self.text("Catch dots for ink. Press B to finish.", 278, 379, 21)
+        self.footer("Up / Down   Pen", "A   Draw", "B   Exit")
+
+    def canvas(self):
+        self.screen.blit(self.print, (0, 0))
+        d = self.drawing
+        # The ink gauge, dot and pen are never printed.
+        self.screen.fill(PAPER, (249, 4, 222, 12))
+        self.rule(250, 5, 220, 10)
+        self.screen.fill(YELLOW if d.ink > REFILL else RED, (252, 7, round(216 * d.ink / CAPACITY), 6))
+        radius = 15 + round(2 * math.sin(pygame.time.get_ticks() / 170))
+        for color, r in ((PAPER, radius + 2), (INK, radius), (YELLOW, radius - 2), (INK, 5)):
+            pygame.draw.circle(self.screen, color, d.target, r)
+        for color, size in ((PAPER, 14), (INK, 11), (YELLOW, 6)):
+            tip = [d.pos + d.direction.rotate(angle) * size for angle in (0, 140, 220)]
+            pygame.draw.polygon(self.screen, color, tip)
+
+    def label(self):
+        self.text(f"One Line #{self.number:04d}", 22, 49, 50, "HostGrotesk-Display")
+        self.text(self.day.strftime("%d %b %Y"), 695, 49, 22, "GeistMono-Regular", "midright")
+        self.rule(10, 88, 700)
+        self.screen.blit(self.proof, (10, 90))
+        self.rule(490, 90, 2, 320)
+        d = self.drawing
+        self.text(MODES[self.mode], 504, 123, 29)
+        self.rule(492, 154, 218)
+        for i, (label, count) in enumerate(
+            (("Length", f"{d.length:,} px"), ("Turns", d.turns), ("Colors", len(d.brush.colors)), ("Dots", d.dots))
+        ):
+            self.text(label, 504, 179 + 47 * i, 21)
+            self.text(str(count), 698, 179 + 47 * i, 19, "GeistMono-Regular", "midright")
+        self.rule(492, 344, 218)
+        self.screen.fill(YELLOW, (492, 346, 218, 64))
+        if self.state == "discard":
+            self.text("Discard drawing?", 601, 378, 23, anchor="center")
+            self.footer("A   Discard", "B   Keep")
+        elif self.saved:
+            self.text("Saved to Art", 601, 378, 24, anchor="center")
+            self.footer("A   New", "X   View", "B   Pens")
+        else:
+            status = "Save failed" if self.error else ("Pen lifted" if d.ink else "Out of ink")
+            self.text(status, 601, 378, 24, anchor="center")
+            resume = ["Y   Resume"] if d.ink else []
+            self.footer("A   Retry" if self.error else "A   Save to Art", "X   View", *resume, "B   Back")
+
+    def draw(self):
+        if self.state == "draw":
+            self.canvas()
+        elif self.state == "view":
+            self.screen.blit(self.print, (0, 0))
+        else:
+            self.screen.fill(PAPER)
+            pygame.draw.rect(self.screen, INK, (8, 8, 704, 464), 2)
+            if self.state == "menu":
+                self.menu()
+            else:
+                self.label()
+
+
+def main():
+    pygame.display.init()
+    pygame.font.init()
+    pygame.display.set_caption("One Line")
+    try:
+        screen = pygame.display.set_mode(SIZE, pygame.FULLSCREEN | pygame.SCALED if ON_CONSOLE else 0)
+    except pygame.error:
+        screen = pygame.display.set_mode(SIZE)
+    pygame.mouse.set_visible(False)
+    game = Game(screen, Library(USERDATA), chimes())
+    clock = pygame.time.Clock()
+    while game.state != "exit":
+        game.draw()
+        pygame.display.flip()
+        # Static pages can sleep until the next button press.
+        if game.state == "draw":
+            seconds = clock.tick(60) / 1000
+            events = pygame.event.get()
+        else:
+            events = [pygame.event.wait()]
+            clock.tick()
+            seconds = 0
+        for event in events:
+            if event.type == pygame.QUIT or (
+                event.type == pygame.KEYDOWN and event.key == pygame.K_F4 and event.mod & pygame.KMOD_ALT
+            ):
+                return
+            if event.type == pygame.KEYDOWN:
+                game.press(event.key)
+        game.update(seconds, pygame.key.get_pressed())
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        pygame.quit()

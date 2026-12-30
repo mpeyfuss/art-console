@@ -51,6 +51,8 @@ With the lid open, on battery, the screen goes dark after 5 minutes without a bu
 
 Python with pygame, one file each. The console turns its buttons into key presses, so a game also runs on a computer. The menu lets go of the screen while a game is open and keeps its own picture up until the game draws.
 
+One Line saves a drawing to Art only when the player asks. It draws at 1440×960 and scales the area around the pen down for the screen. The game and owner page take the same file lock before changing the collection. The menu reads the list again when a game closes.
+
 ## Meeting other consoles
 
 `games/meet/`, on its own row of the home screen. Consoles do not pair or connect. Each one broadcasts a 23-byte card over Bluetooth LE and listens for others.

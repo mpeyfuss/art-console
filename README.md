@@ -188,6 +188,27 @@ uv run --no-project --python 3.13 --with pygame==2.6.1 python "build/name-that-x
 
 The 183 works are in `games/name-that-xcopy/works.json`, from [XCOPY's site](https://xcopy.art/works), and are all CC0. Each has two wrong titles in `others`, which are the titles of other works in the list, and a level for how hard it is to guess: 1 if the picture gives it away, 3 if you have to know the work. Works with their title written in them are left out. The crops and time limits for each mode are at the top of `games/name-that-xcopy/name that xcopy.pygame`.
 
+## One Line
+
+Make a drawing with one continuously moving pen. Use up and down to preview Plotter, Ribbon, Echo, Symmetry or Interference. Press **A** to start.
+
+- **Left / Right** steer. Hold **A** as you steer to turn more tightly. The pen bounces off the edges.
+- Catch a yellow dot to refill some ink and change the stroke. The bar at the top turns red when ink runs low.
+- **B** lifts the pen. Running out of ink also ends the drawing.
+- **X** shows the piece full screen. **Y** resumes an unfinished drawing while there's ink left. **A** saves the finished print to Art as a 1440×960 PNG, without the controls. Use **B** to go back.
+
+On a Mac, choose **Game testing → Run One Line** in `uv run console`, or run the game directly. Prints go in `build/one-line/roms/art/`.
+
+```bash
+uv run --no-project --python 3.13 --with pygame==2.6.1 python "games/one-line/one line.pygame"
+```
+
+The game tests run without a display.
+
+```bash
+uv run --no-project --python 3.13 --with pygame==2.6.1 python -m unittest discover -s tests -p test_one_line.py
+```
+
 ## meet
 
 Exchange profile pictures with another console over Bluetooth.
