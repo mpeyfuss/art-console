@@ -36,7 +36,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "page"))
-from update import DEVICE, LONGEST_HEADER, MAGIC, SIGNATURE, START, read_header  # noqa: E402
+from update import DEVICE, FROM, LONGEST_HEADER, MAGIC, SIGNATURE, START, read_header  # noqa: E402
 
 PUBLIC = ROOT / "page/update.pub"
 OS = ROOT / "os.json"  # which system updates are made from
@@ -182,6 +182,8 @@ def build(tag: str) -> None:
         sys.exit(f"This is not a clean checkout of {tag}.")
     if not prerelease and git("merge-base", commit, "origin/main") != commit:
         sys.exit(f"{tag} is not on main. Merge it first, then tag it again.")
+    if not re.fullmatch(r"https://[a-z0-9.-]+/([\w.-]+/)*", FROM):
+        sys.exit("FROM in page/update.py has no address, so consoles could not find updates.")
     about = json.loads(OS.read_text())
     if about["pictures"] != pictures():
         sys.exit(f"name that xcopy's works changed, so {OS.name} needs a new system. Run release.py os.")
@@ -252,11 +254,23 @@ def publish(tag: str) -> None:
     version, prerelease = parse(tag)
     file = OUT / f"art-console-{version}.update"
     with file.open("rb") as f:
-        read_header(f.read(START + LONGEST_HEADER), PUBLIC.read_text())
+        header, _ = read_header(f.read(START + LONGEST_HEADER), PUBLIC.read_text())
     if prerelease:  # in case that wasn't selected, because owners are offered the latest release that isn't one
         run("gh", "release", "edit", tag, "--prerelease")
     run("gh", "release", "upload", tag, file, "--clobber")
-    print(f"Attached {file.name}")
+    listed = {k: header[k] for k in ("version", "build", "notes")} | {"file": file.name, "size": file.stat().st_size}
+    latest = OUT / ("test.json" if prerelease else "latest.json")
+    latest.write_text(json.dumps(listed, indent=1) + "\n")
+    # The list goes last, so it never names a file that isn't there yet
+    store(file, "application/octet-stream", "public, max-age=31536000, immutable")
+    store(latest, "application/json", "no-cache")
+    print(f"{version} is now offered to {'consoles with a pre-release' if prerelease else 'owners'}.")
+
+
+def store(file: Path, kind: str, cache: str) -> None:
+    """Upload a file to where FROM is. The keys are in the environment, as AWS's tool expects them."""
+    where = os.environ["UPDATES_ENDPOINT"], f"s3://{os.environ['UPDATES_BUCKET']}/{file.name}"
+    run("aws", "s3", "cp", "--only-show-errors", "--endpoint-url", where[0], "--content-type", kind, "--cache-control", cache, file, where[1])
 
 
 def main() -> None:

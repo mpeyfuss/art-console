@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from update import Refused, Updater
+from update import FROM, Refused, Updater
 
 HERE = Path(__file__).resolve().parent
 CONSOLE, COMPUTER = "10.10.10.10", "10.10.10.9"  # a network of just these two
@@ -52,10 +52,11 @@ TYPES = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
 }
-# {works} is where HTML works run. A browser treats another port as another website.
+# {works} is where HTML works run. A browser treats another port as another website. {updates} is where
+# the page downloads updates.
 POLICY = (
     "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src {works}; "
-    "connect-src 'self' blob: https://api.github.com; img-src 'self' blob:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+    "connect-src 'self' blob: {updates}; img-src 'self' blob:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
 )
 
 
@@ -363,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
-        self.send_header("Content-Security-Policy", POLICY.format(works=self.works))
+        self.send_header("Content-Security-Policy", POLICY.format(works=self.works, updates=FROM))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)

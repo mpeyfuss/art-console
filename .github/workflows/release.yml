@@ -1,7 +1,7 @@
 # Publishing a release on GitHub builds an update for consoles from the tagged code and the system file
-# in os.json, signs it, and attaches it to the release.
+# in os.json, signs it, attaches it to the release, and uploads it to where the owner page looks.
 #   v2.0.0         offered to owners
-#   v2.0.0-rc.1    a pre-release, to test. Anyone can download it, but owners aren't offered it.
+#   v2.0.0-rc.1    a pre-release, to test. Only consoles that have a pre-release are offered it.
 # The signing key is only in the "release" environment, which only version tags can use.
 name: Release
 
@@ -47,3 +47,9 @@ jobs:
         run: uv run --locked --script tools/release.py publish "$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}
+          UPDATES_ENDPOINT: ${{ vars.UPDATES_ENDPOINT }}
+          UPDATES_BUCKET: ${{ vars.UPDATES_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.UPDATES_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.UPDATES_SECRET_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required # not every S3-style storage knows the newer kinds

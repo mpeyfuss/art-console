@@ -37,11 +37,14 @@
 		<section aria-labelledby="software-title">
 			<h2 id="software-title">Software</h2>
 			<ul class="actions">
-				<li><span id="version">Version</span><button id="check">Check for updates</button></li>
-				<li><span>Install an update you downloaded</span><button id="pick">Choose file</button></li>
+				<li><span id="version">Version</span><button id="check" hidden>Check for updates</button></li>
+				<li><span>Install an update file</span><button id="pick">Choose file</button></li>
 			</ul>
 			<input id="update-file" type="file" accept=".update" hidden>
-			<p id="update-says" role="status" hidden></p>
+			<div id="update" hidden>
+				<p id="update-says" role="status"></p>
+				<button id="install" class="strong" hidden>Install</button>
+			</div>
 		</section>
 	</main>
 

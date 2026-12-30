@@ -91,7 +91,7 @@ Writing a newer image to a console's card keeps its art, scores, friends and Wi-
 
 ## Release an update
 
-Owners select **Check for updates** on the owner page, download the update from GitHub, and choose the file. The console checks its signature, installs it, and restarts. If the new version does not start in three tries, the console goes back to the one it had.
+The owner page looks for a new version when it opens. When the owner selects **Install**, the page downloads it and passes it to the console, which checks its signature, installs it, and restarts. If the new version does not start in three tries, the console goes back to the one it had.
 
 To release one:
 
@@ -101,9 +101,20 @@ To release one:
 4. Describe what changed. Owners see the first line.
 5. Select **Publish release**.
 
-GitHub then puts the owner page, fonts and games of the tagged code into a finished system file, signs the result, and attaches it to the release. That takes a few minutes. The owner page offers the release that GitHub marks as the latest.
+GitHub then puts the owner page, fonts and games of the tagged code into a finished system file, signs the result, attaches it to the release, and uploads it to the update storage. Owners are offered it within a few minutes.
 
-To test first, use a tag like `v2.1.0-rc.1` and select **Set as a pre-release**. Owners are not offered it, but anyone can download it.
+To test first, use a tag like `v2.1.0-rc.1` and select **Set as a pre-release**. Only consoles that already have a pre-release are offered it. For the others, download the file from the release and select **Choose file** on the owner page. Anyone can download it.
+
+### Update storage
+
+Updates are too large for the page to read from GitHub, so they are on storage that speaks Amazon's S3 language, like Cloudflare R2. Set it up once:
+
+1. Create a bucket that anyone can read, on a domain of your own. Consoles remember the address, so choose one you will keep.
+2. Allow `GET` requests from any website (CORS), so the owner page can read it.
+3. Put the address in `FROM` in `page/update.py`, ending with a slash.
+4. Create a key that can only write to that bucket. In GitHub's `release` environment, add it as the secrets `UPDATES_KEY_ID` and `UPDATES_SECRET_KEY`, and add the variables `UPDATES_ENDPOINT` and `UPDATES_BUCKET`.
+
+### System file
 
 The system file is built on a Mac, because building Linux takes hours, and is too large for git. `os.json` names it and has its checksum. Make a new one after changing art-console-os, or adding or removing works in name that xcopy, and commit `os.json`:
 

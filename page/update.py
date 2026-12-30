@@ -21,6 +21,9 @@ import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Where the page finds updates: latest.json, or test.json for pre-releases, and the files they name.
+# It ends with a slash. The console has no internet, so the owner's browser downloads them.
+FROM = ""
 MAGIC = b"ART-CONSOLE-UPDATE-2\n"
 SIGNATURE = 64
 START = len(MAGIC) + SIGNATURE + 4  # where the header is
@@ -212,7 +215,7 @@ class Updater:
         except (OSError, ValueError, KeyError, TypeError):
             failed = ""
         settled = not (self.lock.locked() or (self.real and (NEW.exists() or BUSY.exists())))
-        return {"build": self.build, "settled": settled, "update_failed": failed if settled else ""}
+        return {"updates_from": FROM, "build": self.build, "settled": settled, "update_failed": failed if settled else ""}
 
     def check(self, start: bytes) -> tuple[dict, int]:
         try:
