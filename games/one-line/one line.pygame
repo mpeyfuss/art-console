@@ -4,8 +4,6 @@ import io
 import math
 import os
 import random
-import re
-import shutil
 import sys
 import xml.etree.ElementTree as ET
 from array import array
@@ -22,7 +20,7 @@ ROOT = HERE.parent if HERE.name == "games" else HERE.parent.parent
 ON_CONSOLE = ROOT == Path("/usr/share/art-console")
 USERDATA = Path(os.environ.get("ART_CONSOLE_USERDATA", "/userdata" if ON_CONSOLE else ROOT / "build/one-line"))
 sys.path.insert(0, str(ROOT / "page"))
-from server import EMPTY, KEEP_FREE, Library, put
+from server import Library
 
 SIZE = 720, 480
 CENTER = Point(360, 240)
@@ -156,50 +154,13 @@ class Drawing:
                 break
 
 
-def next_number(root):
-    numbers = (re.fullmatch(r"one-line-(\d+)\.png", p.name) for p in root.glob("one-line-*.png"))
-    return 1 + max((int(m[1]) for m in numbers if m), default=0)
-
-
 def save(library, drawing, day):
-    """Commit the PNG before the menu entry. Don't replace a broken collection with a new one."""
-    if ON_CONSOLE and not library.userdata.is_mount():
-        raise OSError("Art storage is not mounted")
     png = io.BytesIO()
     pygame.image.save(drawing.brush.paper, png, "print.png")
-    root = library.root
-    with library.writing():
-        if shutil.disk_usage(root).free < KEEP_FREE + png.tell():
-            raise OSError("Not enough space")
-        file = root / "gamelist.xml"
-        games = ET.parse(file).getroot() if file.exists() else ET.Element("gameList")
-        for game in games.findall("game"):
-            if game.findtext("path") == f"./{EMPTY}":
-                games.remove(game)
-        number = next_number(root)
-        image = root / f"one-line-{number:04d}.png"
-        game = ET.SubElement(games, "game")
-        put(game, "path", f"./{image.name}")
-        put(game, "image", f"./{image.name}")
-        put(game, "name", f"One Line #{number:04d}")
-        put(game, "sortname", f"{len(games):03d}")
-        put(game, "genre", MODES[drawing.brush.mode])
-        put(game, "releasedate", day.strftime("%Y%m%dT000000"))
-        put(
-            game,
-            "desc",
-            f"Generated on Art Console. {drawing.length:,} px, {drawing.turns} turns, "
-            f"{len(drawing.brush.colors)} colors.",
-        )
-        out = image.open("xb")
-        try:
-            with out:
-                out.write(png.getbuffer())
-            library.write(games)
-        except OSError:
-            image.unlink(missing_ok=True)
-            raise
-    return number
+    about = (
+        f"Generated on Art Console. {drawing.length:,} px, {drawing.turns} turns, {len(drawing.brush.colors)} colors."
+    )
+    return library.add_print(png.getvalue(), "One Line", MODES[drawing.brush.mode], day, about)
 
 
 @lru_cache(None)
@@ -243,7 +204,7 @@ class Game:
     def finish(self):
         self.state = "proof"
         self.day = date.today()
-        self.number = next_number(self.library.root)
+        self.number = self.library.next_number("one-line")
         pygame.transform.smoothscale(self.drawing.brush.paper, SIZE, self.print)
         self.proof = pygame.transform.smoothscale(self.drawing.brush.paper, (480, 320))
 

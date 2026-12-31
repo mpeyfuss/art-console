@@ -24,6 +24,7 @@ import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from contextlib import contextmanager
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -31,6 +32,7 @@ from urllib.parse import unquote, urlsplit
 from update import FROM, Refused, Updater
 
 HERE = Path(__file__).resolve().parent
+ON_CONSOLE = HERE == Path("/usr/share/art-console/page")
 CONSOLE, COMPUTER = "10.10.10.10", "10.10.10.9"  # a network of just these two
 WORKS = 81  # the port that HTML works run on while they're converted
 MASK, PREFIX = "255.255.255.252", 30
@@ -98,7 +100,7 @@ class Library:
 
     @contextmanager
     def writing(self):
-        """The owner page and One Line can both change the list, in separate processes."""
+        """The owner page, the menu and the games can all change the list, in separate processes."""
         with self.lock:
             self.root.mkdir(parents=True, exist_ok=True)
             with (self.root / ".library.lock").open("a") as lock:
@@ -200,6 +202,44 @@ class Library:
             self.number()
             self.show_hint()
         shutil.rmtree(folder, ignore_errors=True)
+
+    def next_number(self, slug: str) -> int:
+        numbers = (re.fullmatch(rf"{slug}-(\d+)\.png", p.name) for p in self.root.glob(f"{slug}-*.png"))
+        return 1 + max((int(m[1]) for m in numbers if m), default=0)
+
+    def add_print(self, png: bytes, title: str, medium: str, made: date, about: str) -> int:
+        """Add a picture made in a game, and return its number. Commits the PNG before the menu
+        entry. Doesn't replace a broken collection with a new one."""
+        if ON_CONSOLE and not self.userdata.is_mount():
+            raise OSError("Art storage is not mounted")
+        root, slug = self.root, slugify(title)
+        with self.writing():
+            if shutil.disk_usage(root).free < KEEP_FREE + len(png):
+                raise OSError("Not enough space")
+            file = root / "gamelist.xml"
+            games = ET.parse(file).getroot() if file.exists() else ET.Element("gameList")
+            for game in games.findall("game"):
+                if game.findtext("path") == f"./{EMPTY}":
+                    games.remove(game)
+            number = self.next_number(slug)
+            image = root / f"{slug}-{number:04d}.png"
+            game = ET.SubElement(games, "game")
+            put(game, "path", f"./{image.name}")
+            put(game, "image", f"./{image.name}")
+            put(game, "name", f"{title} #{number:04d}")
+            put(game, "sortname", f"{len(games):03d}")
+            put(game, "genre", medium)
+            put(game, "releasedate", made.strftime("%Y%m%dT000000"))
+            put(game, "desc", about)
+            out = image.open("xb")
+            try:
+                with out:
+                    out.write(png)
+                self.write(games)
+            except OSError:
+                image.unlink(missing_ok=True)
+                raise
+        return number
 
     def edit(self, work_id: str, title: str, artist: str, year: str) -> None:
         title, artist, year = clean(title), clean(artist), year_of(year)
@@ -356,7 +396,8 @@ def reset(library: Library, menu: Menu, what: str) -> None:
         raise Problem("Close the game or video open on the console, then try again.")
     saves = library.userdata / "saves" / "pygame"
     if what in ("scores", "everything"):
-        (saves / "name-that-xcopy.save.json").unlink(missing_ok=True)
+        for game in ("name-that-xcopy", "swing"):
+            (saves / f"{game}.save.json").unlink(missing_ok=True)
     if what in ("art", "everything"):
         library.remove([work_id for work_id, _ in library.entries()])
     if what == "everything":

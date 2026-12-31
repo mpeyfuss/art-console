@@ -34,6 +34,8 @@ Files are converted in the browser, so the console does not need internet access
 - Videos can be up to 10 minutes long.
 - SVG and HTML works are converted to a still or an animation. See [SVG and HTML works](#svg-and-html-works).
 
+To remove a work without a computer, select it in **Art** on the console, press **X**, then **A**.
+
 To develop the page without a console, serve it at http://127.0.0.1:8010 with `build/page-test` as storage:
 
 ```bash
@@ -203,10 +205,26 @@ On a Mac, choose **Game testing → Run One Line** in `uv run console`, or run t
 uv run --no-project --python 3.13 --with pygame==2.6.1 python "games/one-line/one line.pygame"
 ```
 
-The game tests run without a display.
+## Swing
+
+A pen flies across a board of pins. Swing from one to the next for as long as you can.
+
+- Hold **A** to hook the nearest pin within reach, which is yellow, and swing around it. Let go to fly off.
+- A pin counts once you have swung around it a little. Each one makes the pen faster and adds a new pin.
+- A pin lets go by itself after a turn and a half. The ring around it shows how much is left.
+- Touching an edge ends the run. **B** pauses.
+- After a run, **X** shows the drawing full screen and **Y** saves it to Art as a 1440×960 PNG. The best score is kept.
+
+On a Mac, choose **Game testing → Run Swing** in `uv run console`, or run the game directly. Prints and the best score go in `build/swing/`. How it feels is set by the numbers at the top of the file.
 
 ```bash
-uv run --no-project --python 3.13 --with pygame==2.6.1 python -m unittest discover -s tests -p test_one_line.py
+uv run --no-project --python 3.13 --with pygame==2.6.1 python "games/swing/swing.pygame"
+```
+
+The tests of One Line and Swing run without a display.
+
+```bash
+uv run --no-project --python 3.13 --with pygame==2.6.1 python -m unittest discover -s tests -p "test_[os]*.py"
 ```
 
 ## meet

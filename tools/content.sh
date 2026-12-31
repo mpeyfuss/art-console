@@ -17,8 +17,10 @@ copy --exclude /version build/page/ "$to/page/"
 	git log -1 --format=%ct
 } >"$to/page/version"
 copy fonts/ "$to/fonts/"
-cp games/name-that-xcopy/*.pygame games/one-line/*.pygame games/meet/*.pygame "$to/games/"
-mkdir -p "$to/games/one-line"
-cp games/one-line/cover.png "$to/games/one-line/"
+cp games/name-that-xcopy/*.pygame games/one-line/*.pygame games/swing/*.pygame games/meet/*.pygame "$to/games/"
+for game in one-line swing; do
+	mkdir -p "$to/games/$game"
+	cp "games/$game/cover.png" "$to/games/$game/"
+done
 copy --exclude /fonts/ --exclude /you.png games/meet/meet/ "$to/games/meet/"
 cp fonts/{HostGrotesk-SemiBold,HostGrotesk-Regular,GeistMono-Regular}.ttf "$to/games/meet/fonts/"

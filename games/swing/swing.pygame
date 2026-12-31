@@ -1,0 +1,459 @@
+"""Swing. Hold A to hook a pin and swing around it. Let go to fly to the next one."""
+
+import io
+import json
+import math
+import os
+import random
+import sys
+import xml.etree.ElementTree as ET
+from array import array
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+
+import pygame
+from pygame import Vector2 as Point
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent if HERE.name == "games" else HERE.parent.parent
+ON_CONSOLE = ROOT == Path("/usr/share/art-console")
+USERDATA = Path(os.environ.get("ART_CONSOLE_USERDATA", "/userdata" if ON_CONSOLE else ROOT / "build/swing"))
+SAVE = USERDATA / "saves/pygame/swing.save.json"
+sys.path.insert(0, str(ROOT / "page"))
+from server import Library
+
+SIZE = 720, 480
+PAPER, INK, YELLOW, RED = "#ffffff", "#000000", "#ffe500", "#ee3827"
+BACKGROUND = "#f8f3e6"
+PALETTE = ("#203abb", "#ee3827", "#08796e", "#ffae16", "#f85e96")
+BACK = (pygame.K_b, pygame.K_ESCAPE)
+GO = (pygame.K_a, pygame.K_RETURN)
+
+# How it feels. Distances are in screen pixels, and angles in degrees.
+SLOWEST, FASTEST, FASTER = 150, 320, 5  # pixels per second, and what each pin adds
+REACH = 170  # how far away a pin can be hooked
+SHORTEST, REEL = 46, 0.16  # the rope gets this much shorter for every pixel flown, down to SHORTEST
+TURN = 5  # the sharpest turn per pixel, so the line curves into a swing
+CATCH = 50  # how far around a pin counts as catching it
+WEAR = 540  # how far around before the pin lets go
+PINS, APART = 7, 118
+WALL = 12
+
+
+class Pin:
+    def __init__(self, pos):
+        self.pos, self.turned, self.color = Point(pos), 0, None
+
+
+class Run:
+    """One flight. It moves a pixel at a time, so the frame rate doesn't matter."""
+
+    def __init__(self, seed=None):
+        self.random = random.Random(seed)
+        self.paper = pygame.Surface((1440, 960), 0, 32)
+        self.paper.fill(BACKGROUND)
+        self.pos, self.direction = Point(70, 240), Point(1, 0)
+        # The first pin is an easy one: straight ahead, and a little to the side.
+        self.pins = [Pin((330, 240 + self.random.choice((-70, 70))))]
+        while len(self.pins) < PINS:
+            self.add_pin()
+        self.pin = None  # the one it's swinging around
+        self.held = self.reaching = self.over = False
+        self.score = self.length = self.fraction = 0
+
+    @property
+    def speed(self):
+        return min(FASTEST, SLOWEST + FASTER * self.score)
+
+    def add_pin(self):
+        """Somewhere clear of the others. Settle for less room if there isn't any."""
+        for attempt in range(200):
+            pos = Point(self.random.uniform(90, 630), self.random.uniform(84, 396))
+            apart = APART * (1 - attempt / 250)
+            if pos.distance_to(self.pos) > apart and all(pos.distance_to(p.pos) > apart for p in self.pins):
+                break
+        self.pins.append(Pin(pos))
+
+    def nearest(self):
+        pin = min(self.pins, key=lambda p: p.pos.distance_squared_to(self.pos))
+        return pin if pin.pos.distance_to(self.pos) <= REACH else None
+
+    def advance(self, seconds, held):
+        """Returns how many pins it caught."""
+        before = self.score
+        if held and not self.held:
+            self.reaching = True
+        elif not held:
+            self.reaching = False
+            self.let_go()
+        self.held = held
+        self.fraction += self.speed * seconds
+        steps = int(self.fraction)
+        self.fraction -= steps
+        for _ in range(steps):
+            if not self.over:
+                self.step()
+        return self.score - before
+
+    def let_go(self):
+        if self.pin and self.pin.color:
+            self.pins.remove(self.pin)
+        self.pin = None
+
+    def hook(self, pin):
+        self.pin, self.reaching = pin, False
+        arm = self.pos - pin.pos
+        self.rope = arm.length()
+        self.spin = 1 if arm.cross(self.direction) >= 0 else -1
+
+    def step(self):
+        if self.reaching and (pin := self.nearest()):
+            self.hook(pin)
+        if self.pin:
+            self.swing()
+        start = self.pos
+        self.pos = start + self.direction
+        self.length += 1
+        color = PALETTE[self.score % len(PALETTE)]
+        if pin := self.pin:
+            arm, new = start - pin.pos, self.pos - pin.pos
+            if arm.length() > 1 and new.length() > 1:
+                pin.turned += max(0, self.spin * between(arm, new))
+            if not pin.color and pin.turned >= CATCH:
+                pin.color = color
+                self.score += 1
+                self.add_pin()
+                self.dot(pin.pos, 7, color)
+            color = pin.color or color
+            if self.length % 8 == 0:
+                pygame.draw.aaline(self.paper, color, pin.pos * 2, self.pos * 2)
+            if pin.turned >= WEAR:
+                self.let_go()
+        pygame.draw.line(self.paper, color, start * 2, self.pos * 2, 5)
+        self.dot(self.pos, 1, color)
+        if not all(WALL <= self.pos[axis] <= side - WALL for axis, side in enumerate(SIZE)):
+            self.over = True
+
+    def dot(self, pos, radius, color):
+        pygame.draw.circle(self.paper, color, pos * 2, radius * 2)
+
+    def swing(self):
+        """Turn toward the circle around the pin, instead of jumping onto it."""
+        arm = self.pos - self.pin.pos
+        distance = arm.length()
+        if distance < 1:
+            return
+        self.rope = max(SHORTEST, self.rope - REEL)
+        lean = pygame.math.clamp((distance - self.rope) * 2, -60, 60)
+        want = arm.rotate(self.spin * (90 + lean))
+        self.direction.rotate_ip(pygame.math.clamp(between(self.direction, want), -TURN, TURN))
+        self.direction.normalize_ip()
+
+
+def between(a, b):
+    """The angle from one direction to the other, from -180 to 180."""
+    return (a.angle_to(b) + 180) % 360 - 180
+
+
+def pilot(run):
+    """Whether to hold A. Plays well enough to draw the title picture and to test with."""
+    if run.pin:
+        if not run.pin.color:
+            return True
+        for pin in run.pins:
+            to = pin.pos - run.pos
+            ahead, miss = to.dot(run.direction), abs(to.cross(run.direction))
+            closest = run.pos + run.direction * ahead
+            inside = all(30 < closest[axis] < side - 30 for axis, side in enumerate(SIZE))
+            if pin is not run.pin and ahead > 0 and 35 < miss < 100 and inside:
+                return False
+        return True
+    pin = run.nearest()
+    return bool(pin) and (pin.pos - run.pos).dot(run.direction) < 12
+
+
+@lru_cache(1)
+def sample():
+    run = Run(SAMPLE)
+    while not run.over and run.score < 16:
+        run.advance(1 / run.speed, pilot(run))
+    return pygame.transform.smoothscale(run.paper, (444, 296))
+
+
+SAMPLE = 4
+
+
+def read_best():
+    try:
+        return int(json.loads(SAVE.read_text())["best"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
+def write_best(best):
+    try:
+        SAVE.parent.mkdir(parents=True, exist_ok=True)
+        part = SAVE.with_suffix(".part")
+        part.write_text(json.dumps({"best": best}))
+        os.replace(part, SAVE)
+    except OSError as error:
+        print("Swing:", error, flush=True)
+
+
+@lru_cache(None)
+def font(face, size):
+    return pygame.font.Font(str(ROOT / "fonts" / f"{face}.ttf"), size)
+
+
+def chimes():
+    """A rising pentatonic scale, one note for each pin."""
+    try:
+        pygame.mixer.init(22050, -16, 1, 512, allowedchanges=0)
+    except pygame.error:
+        return []
+    notes = []
+    for hz in (392, 440, 523, 587, 659, 784, 880, 1047):
+        wave = array("h", (int(5500 * math.sin(i * math.tau * hz / 22050) * (1 - i / 6000) ** 2) for i in range(6000)))
+        notes.append(pygame.mixer.Sound(buffer=wave))
+    return notes
+
+
+class Game:
+    def __init__(self, screen, library, notes=()):
+        self.screen, self.library, self.notes = screen, library, notes
+        self.best = read_best()
+        self.state = "menu"
+        self.run = None
+
+    @property
+    def moving(self):
+        return self.state in ("fly", "crash")
+
+    def start(self):
+        self.run = Run()
+        # Not fill(), because scaling makes the color a little darker, and the pen would leave patches
+        self.print = pygame.transform.smoothscale(self.run.paper, SIZE)
+        self.state = "fly"
+        self.ignore = True  # the press that started it
+        self.record = self.error = False
+        self.number = None
+
+    def finish(self):
+        self.state = "result"
+        self.day = date.today()
+        pygame.transform.smoothscale(self.run.paper, SIZE, self.print)
+        self.proof = pygame.transform.smoothscale(self.run.paper, (480, 320))
+
+    def end(self):
+        self.record = self.run.score > self.best
+        if self.record:
+            self.best = self.run.score
+            write_best(self.best)
+
+    def save(self):
+        run = self.run
+        png = io.BytesIO()
+        pygame.image.save(run.paper, png, "print.png")
+        about = f"Generated on Art Console. {run.score} pins, {run.length:,} px."
+        try:
+            self.number = self.library.add_print(png.getvalue(), "Swing", "Game drawing", self.day, about)
+            self.error = False
+        except (OSError, ET.ParseError) as error:
+            print("Swing:", error, flush=True)
+            self.error = True
+
+    def press(self, key):
+        if self.state == "menu":
+            if key in BACK:
+                self.state = "exit"
+            elif key in GO:
+                self.start()
+        elif self.state == "fly":
+            if key in BACK:
+                self.state = "pause"
+        elif self.state == "pause":
+            if key in GO:
+                self.state = "fly"
+                self.ignore = not self.run.pin  # A picks up a swing where it was
+            elif key in BACK:
+                self.end()
+                self.finish()
+        elif self.state == "view":
+            if key in (*BACK, *GO, pygame.K_x):
+                self.state = "result"
+        elif self.state == "result":
+            if key in GO:
+                self.start()
+            elif key in BACK:
+                self.state = "menu"
+            elif key == pygame.K_x:
+                self.state = "view"
+            elif key == pygame.K_y and self.number is None:
+                self.save()
+
+    def update(self, seconds, held):
+        if self.state == "crash":
+            self.crashed += seconds
+            if self.crashed > 0.7:
+                self.finish()
+        if self.state != "fly":
+            return
+        self.ignore = self.ignore and held
+        run = self.run
+        before, pin = run.pos, run.pin
+        if run.advance(min(seconds, 0.05), held and not self.ignore) and self.notes:
+            self.notes[(run.score - 1) % len(self.notes)].play()
+        # Only resample the paper that changed: the line, and the threads to the pin.
+        points = [before, run.pos, *(p.pos for p in (pin, run.pin) if p)]
+        left, top = (math.floor(min(p[axis] for p in points)) - 10 for axis in (0, 1))
+        right, bottom = (math.ceil(max(p[axis] for p in points)) + 10 for axis in (0, 1))
+        rect = pygame.Rect(left, top, right - left, bottom - top).clip(self.print.get_rect())
+        paper = run.paper.subsurface(rect.x * 2, rect.y * 2, rect.w * 2, rect.h * 2)
+        pygame.transform.smoothscale(paper, rect.size, self.print.subsurface(rect))
+        if run.over:
+            self.state, self.crashed = "crash", 0
+            self.end()
+
+    # -- drawing
+
+    def text(self, words, x, y, size=24, face="HostGrotesk-SemiBold", anchor="midleft"):
+        image = font(face, size).render(str(words), True, INK)
+        return self.screen.blit(image, image.get_rect(**{anchor: (x, y)}))
+
+    def rule(self, x, y, w, h=2):
+        self.screen.fill(INK, (x, y, w, h))
+
+    def footer(self, *actions):
+        self.rule(10, 410, 700)
+        for i, action in enumerate(actions):
+            x, end = 10 + 700 * i // len(actions), 10 + 700 * (i + 1) // len(actions)
+            if i:
+                self.rule(x - 1, 412, 2, 58)
+            self.text(action, (x + end) // 2, 441, 23, anchor="center")
+
+    def menu(self):
+        self.rule(264, 10, 2, 400)
+        self.text("Swing", 20, 55, 59, "HostGrotesk-Display")
+        self.rule(10, 100, 254)
+        for i, line in enumerate(("Hold A to hook", "the nearest pin.", "Let go to fly.", "Miss the edges.")):
+            self.text(line, 22, 134 + 36 * i, 25)
+        self.rule(10, 306, 254)
+        self.text("Best", 22, 358, 30)
+        self.text(self.best, 250, 358, 47, "HostGrotesk-Display", "midright")
+        self.screen.blit(sample(), (266, 10))
+        self.rule(266, 306, 444)
+        self.text("A pin counts once you swing around it.", 278, 339, 21)
+        self.text("It lets go after a turn and a half.", 278, 375, 21)
+        self.footer("A   Play", "B   Exit")
+
+    def board(self):
+        run, screen = self.run, self.screen
+        screen.blit(self.print, (0, 0))
+        near = min(min(p, side - p) for p, side in zip(run.pos, SIZE)) < 70
+        pygame.draw.rect(screen, RED if near else INK, (4, 4, 712, 472), 4 if near else 2)
+        target = run.pin or run.nearest()
+        for pin in run.pins:
+            pygame.draw.circle(screen, PAPER, pin.pos, 14)
+            pygame.draw.circle(screen, INK, pin.pos, 12, 2)
+            if pin is target:
+                pygame.draw.circle(screen, YELLOW, pin.pos, 10)
+            if pin.turned:
+                # What's left of the pin
+                left = max(0, 1 - pin.turned / WEAR)
+                pygame.draw.circle(screen, PAPER, pin.pos, 19)
+                pygame.draw.arc(
+                    screen, RED if left < 0.34 else INK, (*(pin.pos - (18, 18)), 36, 36), 0, math.tau * left, 5
+                )
+                pygame.draw.circle(screen, pin.color or YELLOW, pin.pos, 9)
+            pygame.draw.circle(screen, INK, pin.pos, 3)
+        if run.pin:
+            pygame.draw.line(screen, INK, run.pin.pos, run.pos, 2)
+        elif target:
+            way = target.pos - run.pos
+            for n in range(16, int(way.length()) - 14, 9):
+                pygame.draw.circle(screen, INK, run.pos + way.normalize() * n, 1.5)
+        for color, size in ((PAPER, 15), (INK, 12), (YELLOW, 7)):
+            tip = [run.pos + run.direction.rotate(angle) * size for angle in (0, 140, 220)]
+            pygame.draw.polygon(screen, color, tip)
+        if self.state == "crash":
+            pygame.draw.circle(screen, RED, run.pos, 12 + 70 * self.crashed, 4)
+        size = font("HostGrotesk-Display", 40).size(str(run.score))
+        screen.fill(PAPER, (6, 6, size[0] + 22, 46))
+        self.text(run.score, 17, 29, 40, "HostGrotesk-Display")
+
+    def result(self):
+        self.text(f"{self.run.score} pin{'' if self.run.score == 1 else 's'}", 22, 49, 50, "HostGrotesk-Display")
+        self.text(self.day.strftime("%d %b %Y"), 695, 49, 22, "GeistMono-Regular", "midright")
+        self.rule(10, 88, 700)
+        self.screen.blit(self.proof, (10, 90))
+        self.rule(490, 90, 2, 320)
+        for i, (label, count) in enumerate((("Best", self.best), ("Length", f"{self.run.length:,} px"))):
+            self.text(label, 504, 122 + 64 * i, 24)
+            self.text(count, 698, 122 + 64 * i, 21, "GeistMono-Regular", "midright")
+            self.rule(492, 153 + 64 * i, 218)
+        self.rule(492, 344, 218)
+        self.screen.fill(YELLOW, (492, 346, 218, 64))
+        status = "New best" if self.record else "Run over"
+        if self.error:
+            status = "Save failed"
+        elif self.number is not None:
+            status = "Saved to Art"
+        self.text(status, 601, 378, 24, anchor="center")
+        save = ["Y   Retry" if self.error else "Y   Save to Art"] if self.number is None else []
+        self.footer("A   Again", "X   View", *save, "B   Back")
+
+    def draw(self):
+        if self.moving:
+            self.board()
+        elif self.state == "pause":
+            self.board()
+            self.screen.fill(PAPER, (0, 408, 720, 72))
+            pygame.draw.rect(self.screen, INK, (8, 410, 704, 62), 2)
+            self.footer("A   Resume", "B   End run")
+        elif self.state == "view":
+            self.screen.blit(self.print, (0, 0))
+        else:
+            self.screen.fill(PAPER)
+            pygame.draw.rect(self.screen, INK, (8, 8, 704, 464), 2)
+            (self.menu if self.state == "menu" else self.result)()
+
+
+def main():
+    pygame.display.init()
+    pygame.font.init()
+    pygame.display.set_caption("Swing")
+    try:
+        screen = pygame.display.set_mode(SIZE, pygame.FULLSCREEN | pygame.SCALED if ON_CONSOLE else 0)
+    except pygame.error:
+        screen = pygame.display.set_mode(SIZE)
+    pygame.mouse.set_visible(False)
+    game = Game(screen, Library(USERDATA), chimes())
+    clock = pygame.time.Clock()
+    while game.state != "exit":
+        game.draw()
+        pygame.display.flip()
+        # Static pages can sleep until the next button press.
+        if game.moving:
+            seconds = clock.tick(60) / 1000
+            events = pygame.event.get()
+        else:
+            events = [pygame.event.wait()]
+            clock.tick()
+            seconds = 0
+        for event in events:
+            if event.type == pygame.QUIT or (
+                event.type == pygame.KEYDOWN and event.key == pygame.K_F4 and event.mod & pygame.KMOD_ALT
+            ):
+                return
+            if event.type == pygame.KEYDOWN:
+                game.press(event.key)
+        keys = pygame.key.get_pressed()
+        game.update(seconds, keys[pygame.K_a] or keys[pygame.K_RETURN])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        pygame.quit()
