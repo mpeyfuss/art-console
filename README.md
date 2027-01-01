@@ -15,6 +15,8 @@ Version 1.0.0 was a theme for Batocera. To move a console from it to the Art Con
 
 **A** opens, confirms or interacts. **B** goes back or closes. The games label X and Y on screen. **Menu + Start** closes any game. **Menu + volume** changes the brightness.
 
+While a work is showing, hold **R2** to zoom in, up to four times, and **L2** to zoom out. The arrows move around a work that's zoomed in, and **B** shows all of it again. **L1** and **R1** always go to the previous and next work, as the arrows do when it isn't zoomed in. **A** pauses a video.
+
 Close the lid to sleep. After 15 minutes asleep on battery, the console turns off, and an unfinished game is lost. The power button turns it on and off. It also turns off when the battery is down to 3%.
 
 On battery, the screen goes dark after 5 minutes without a button press, or an hour while a work is showing. Any button brings it back. After 10 more minutes, the console turns off.
