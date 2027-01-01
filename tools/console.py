@@ -107,6 +107,11 @@ def groups(production: bool) -> dict[str, list[Task]]:
                 [f'{PLAY} "games/swing/swing.pygame"'],
             ),
             Task(
+                "Run Paper Cut",
+                "Steer with left and right, hold A for tight turns, B to pause. Saves in build/paper-cut.",
+                [f'{PLAY} "games/paper-cut/paper cut.pygame"'],
+            ),
+            Task(
                 "Run meet",
                 "Runs the game on this Mac. Controls: arrow keys, A, B, X, Y.",
                 [f'{PLAY} "games/meet/shake hands.pygame"'],

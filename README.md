@@ -221,10 +221,26 @@ On a Mac, choose **Game testing → Run Swing** in `uv run console`, or run the 
 uv run --no-project --python 3.13 --with pygame==2.6.1 python "games/swing/swing.pygame"
 ```
 
-The tests of One Line and Swing run without a display.
+## Paper Cut
+
+Steer a blade through folded paper. Every cut is mirrored around the sheet, and whatever it cuts loose falls away and shows the next color. Up and down on the title screen select 4, 5, 6 or 8 folds. Each has its own best score.
+
+- **Left / Right** steer. Hold **A** as you steer to turn more tightly. The blade bounces off the edge of the sheet.
+- Close a loop to cut out a piece, by meeting your own cut or its mirror image. A piece that's too big stays put.
+- Loops around yellow dots score, and sharpen the blade. Two dots in one cut are worth four points, and three are worth nine.
+- There are seven sheets. The run ends when the blade goes into a hole through all of them, or gets blunt. It turns red when it's heading for a hole. **B** pauses.
+- After a run, **X** shows the paper full screen and **Y** saves it to Art as a 1440×960 PNG.
+
+On a Mac, choose **Game testing → Run Paper Cut** in `uv run console`, or run the game directly. Prints and the best scores go in `build/paper-cut/`. How it feels is set by the numbers at the top of the file.
 
 ```bash
-uv run --no-project --python 3.13 --with pygame==2.6.1 python -m unittest discover -s tests -p "test_[os]*.py"
+uv run --no-project --python 3.13 --with pygame==2.6.1 python "games/paper-cut/paper cut.pygame"
+```
+
+The tests of One Line, Swing and Paper Cut run without a display.
+
+```bash
+uv run --no-project --python 3.13 --with pygame==2.6.1 python -m unittest discover -s tests -p "test_[ops]*.py"
 ```
 
 ## meet

@@ -1,0 +1,647 @@
+"""Paper Cut. Steer a blade through folded paper. Whatever it cuts loose falls away."""
+
+import io
+import json
+import math
+import os
+import random
+import sys
+import xml.etree.ElementTree as ET
+from array import array
+from collections import deque
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+
+import pygame
+from pygame import Vector2 as Point
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent if HERE.name == "games" else HERE.parent.parent
+ON_CONSOLE = ROOT == Path("/usr/share/art-console")
+USERDATA = Path(os.environ.get("ART_CONSOLE_USERDATA", "/userdata" if ON_CONSOLE else ROOT / "build/paper-cut"))
+SAVE = USERDATA / "saves/pygame/paper-cut.save.json"
+sys.path.insert(0, str(ROOT / "page"))
+from server import Library
+
+SIZE = 720, 480
+PAPER, INK, YELLOW, RED = "#ffffff", "#000000", "#ffe500", "#ee3827"
+TABLE = "#14141c"
+TOP = "#f8f3e6"
+PALETTE = ("#203abb", "#ee3827", "#08796e", "#ffae16", "#f85e96", "#8fd0e8")
+BACK = (pygame.K_b, pygame.K_ESCAPE)
+GO = (pygame.K_a, pygame.K_RETURN)
+FOLDS = (4, 5, 6, 8)  # each fold is mirrored, so the blade cuts twice this many times
+
+# How it feels. Distances are in screen pixels, and angles in degrees.
+SIDE, MIDDLE, RADIUS = 480, Point(239.5, 239.5), 226  # the sheet is round, in a square this size
+SLOWEST, FASTEST, FASTER = 100, 170, 1.5  # pixels per second, and what each dot adds
+TURN, TIGHT = 1.15, 2.7  # degrees per pixel
+SHARP = 1800  # how far a new blade cuts
+HONE, LEAST, DULLER = 480, 230, 9  # what a dot gives back, which shrinks with each one, down to LEAST
+DOTS, APART = 3, 62
+HEAVY = 0.12  # a piece with more than this much of the sheet stays put
+SETTLE = 4  # pixels after meeting a cut before the piece falls, so that all of its copies have met too
+
+
+def blank():
+    return pygame.Mask((SIDE, SIDE))
+
+
+@lru_cache(None)
+def disc():
+    surface = pygame.Surface((SIDE, SIDE), pygame.SRCALPHA)
+    pygame.draw.circle(surface, INK, (SIDE // 2, SIDE // 2), RADIUS)
+    return pygame.mask.from_surface(surface)
+
+
+@lru_cache(None)
+def nib():
+    return pygame.Mask((3, 3), fill=True)
+
+
+def grow(mask, by):
+    """The same shape, wider by that many pixels."""
+    grown = mask.copy()
+    for turn in range(0, 360, 45):
+        x, y = Point(by, 0).rotate(turn)
+        grown.draw(mask, (round(x), round(y)))
+    return grown
+
+
+def tidy(mask):
+    """Without the specks and threads that are left between pieces that fell side by side."""
+    for _ in range(2):  # first the gaps in it, then the gaps around it
+        mask = grow(mask, 1)
+        mask.invert()
+        mask = grow(mask, 1)
+    return mask
+
+
+@lru_cache(None)
+def slice_of(folds):
+    """What's between a fold and the next mirror line, and a pixel more."""
+    surface = pygame.Surface((SIDE, SIDE), pygame.SRCALPHA)
+    ends = [MIDDLE + Point(SIDE, 0).rotate(a) for a in (0, 90 / folds, 180 / folds)]
+    pygame.draw.polygon(surface, INK, (MIDDLE, *ends))
+    return grow(pygame.mask.from_surface(surface), 1)
+
+
+def unfold(mask, folds):
+    """Repeat one slice all around. Cuts are a pixel off here and there, and this makes the copies the same."""
+    part = mask.overlap_mask(slice_of(folds), (0, 0))
+    part.draw(mirrored(part), (0, 0))
+    surface = part.to_surface(setcolor="#ffffffff", unsetcolor="#00000000")
+    for i in range(1, folds // 2 + 1):
+        turned = pygame.transform.rotate(surface, 360 * i / folds)
+        corner = (SIDE - turned.get_width()) // 2, (SIDE - turned.get_height()) // 2
+        part.draw(pygame.mask.from_surface(turned), corner)
+    part.draw(mirrored(part), (0, 0))  # the other way around
+    return part
+
+
+def mirrored(mask):
+    surface = mask.to_surface(setcolor="#ffffffff", unsetcolor="#00000000")
+    return pygame.mask.from_surface(pygame.transform.flip(surface, False, True))
+
+
+def shade(color, light):
+    return pygame.Color(color).lerp("#000000", 1 - light)
+
+
+class Run:
+    """One sheet of paper on a few others. The blade moves a pixel at a time, so the frame rate doesn't matter."""
+
+    def __init__(self, folds, seed=None):
+        self.folds = folds
+        self.random = random.Random(seed)
+        self.colors = [TOP, *self.random.sample(PALETTE, len(PALETTE)), TABLE]
+        # layers[i] is where at least i + 1 sheets are gone. The last one is where you see the table.
+        self.layers = [blank() for _ in self.colors[1:]]
+        self.cuts = blank()
+        self.fresh = deque()  # the last of the cut, which the blade can't meet yet
+        self.direction = Point(1, 0).rotate(self.random.uniform(0, 360))
+        self.pos = MIDDLE - self.direction * 120
+        self.sector = self.find_sector()
+        self.due = self.rest = 0
+        self.safe = False
+        self.sharp = SHARP
+        self.score = self.length = self.pieces = self.fraction = 0
+        self.over = None
+        self.dots = [MIDDLE + self.direction.rotate(20) * 30]
+        while len(self.dots) < DOTS:
+            self.add_dot()
+        # What happened since the game last looked
+        self.snips, self.fallen = [], []
+
+    @property
+    def speed(self):
+        return min(FASTEST, SLOWEST + FASTER * self.score)
+
+    @property
+    def table(self):
+        return self.layers[-1]
+
+    def find_sector(self):
+        """Which side of which fold. It changes when the blade meets its mirror image."""
+        x, y = self.pos - MIDDLE
+        return math.floor(math.atan2(y, x) / (math.pi / self.folds))
+
+    def add_dot(self):
+        """Somewhere with paper left, clear of the others. Settle for less room if there isn't any."""
+        for attempt in range(300):
+            pos = MIDDLE + Point(195 * math.sqrt(self.random.random()), 0).rotate(self.random.uniform(0, 360))
+            apart = APART * (1 - attempt / 320)
+            clear = all(pos.distance_to(p) > apart for p in (self.pos, *self.dots))
+            if clear and not any(self.at(self.table, pos + Point(12, 0).rotate(a)) for a in range(0, 360, 60)):
+                self.dots.append(pos)
+                return
+        self.dots.append(pos)
+
+    @staticmethod
+    def at(mask, pos):
+        x, y = round(pos.x), round(pos.y)
+        return 0 <= x < SIDE and 0 <= y < SIDE and bool(mask.get_at((x, y)))
+
+    def copies(self, pos):
+        """Where all the blades are."""
+        arm = pos - MIDDLE
+        for i in range(self.folds):
+            for side in (arm, Point(arm.x, -arm.y)):
+                yield MIDDLE + side.rotate(360 * i / self.folds)
+
+    def advance(self, seconds, steer, tight):
+        self.fraction += self.speed * seconds
+        steps = int(self.fraction)
+        self.fraction -= steps
+        for _ in range(steps):
+            if not self.over:
+                self.step(steer * (TIGHT if tight else TURN))
+
+    def step(self, turn):
+        self.direction.rotate_ip(turn)
+        out = self.pos + self.direction - MIDDLE
+        if out.length() > RADIUS and out.dot(self.direction) > 0:
+            self.direction.reflect_ip(out.normalize())
+        self.direction.normalize_ip()
+        self.pos = self.pos + self.direction
+        self.length += 1
+        self.sharp -= 1
+        self.fresh.append(self.pos)
+        if len(self.fresh) > 9:
+            self.snip(self.fresh.popleft())
+        sector = self.find_sector()
+        if not self.due and (sector != self.sector or (self.rest <= 0 and self.at(self.cuts, self.pos))):
+            self.due = SETTLE
+        self.sector = sector
+        self.rest -= 1
+        if self.due:
+            self.due -= 1
+            if not self.due:
+                self.rest = SETTLE
+                self.drop()
+        through = self.at(self.table, self.pos)
+        self.safe = self.safe and through
+        if through and not self.safe:
+            self.over = "Cut through"
+        elif self.sharp <= 0:
+            self.over = "Blunt blade"
+
+    def snip(self, pos):
+        for x, y in self.copies(pos):
+            corner = round(x) - 1, round(y) - 1
+            self.cuts.draw(nib(), corner)
+            self.snips.append(corner)
+
+    def drop(self):
+        """Let go of every piece that's cut out, unless it's most of the sheet."""
+        while self.fresh:
+            self.snip(self.fresh.popleft())
+        paper = disc().copy()
+        paper.erase(self.cuts, (0, 0))
+        parts, limit = [], HEAVY * disc().count()
+        for part in sorted(paper.connected_components(6), key=pygame.Mask.count):
+            # The copies of a piece differ by a few pixels. They all fall, or none do.
+            if part.count() > limit and not (parts and part.count() < parts[-1].count() * 1.02):
+                break
+            parts.append(part)
+        if not parts:
+            return
+        gone = blank()
+        for part in parts:
+            gone.draw(part, (0, 0))
+        self.cuts.clear()
+        self.snips.clear()
+        gone = tidy(unfold(grow(gone, 2), self.folds)).overlap_mask(disc(), (0, 0))
+        parts = gone.connected_components(6)
+        for i in reversed(range(1, len(self.layers))):
+            self.layers[i].draw(gone.overlap_mask(self.layers[i - 1], (0, 0)), (0, 0))
+        self.layers[0].draw(gone, (0, 0))
+        caught = [dot for dot in self.dots if self.at(gone, dot)]
+        for dot in caught:
+            self.dots.remove(dot)
+            self.sharp = min(SHARP, self.sharp + max(LEAST, HONE - DULLER * self.score))
+        # Two at once are worth four, and three are worth nine.
+        self.score += len(caught) ** 2
+        self.pieces += len(parts)
+        # A dot can't be left where there's no paper.
+        self.dots = [dot for dot in self.dots if not self.at(self.table, dot)]
+        while len(self.dots) < DOTS:
+            self.add_dot()
+        self.safe = self.at(self.table, self.pos)
+        self.fallen.append((parts, caught))
+
+    def risky(self, steer, tight):
+        """Whether it's about to go through the table, the way it's turning now."""
+        pos, direction = self.pos, self.direction
+        for _ in range(7):
+            direction = direction.rotate(6 * steer * (TIGHT if tight else TURN))
+            pos = pos + direction * 6
+            if self.at(self.table, pos):
+                return True
+        return False
+
+
+def paint(run, side=SIDE):
+    """The paper from above, each sheet with the shadow of the ones on top of it."""
+    scale = side // SIDE
+    surface = pygame.Surface((side, side), pygame.SRCALPHA)
+
+    def sized(mask):
+        if scale == 1:
+            return mask
+        # Blur it before making it bigger, so its edges are smooth and not steps
+        soft = mask.to_surface(pygame.Surface((SIDE, SIDE), 0, 32), setcolor=PAPER, unsetcolor=INK)
+        for shift in ((1, 0), (0, 1), (-1, 0), (0, -1)) * 2:
+            other = soft.copy()
+            other.set_alpha(128)
+            soft.blit(other, shift)
+        return pygame.mask.from_threshold(
+            pygame.transform.smoothscale(soft, (side, side)), pygame.Color(PAPER), (128, 128, 128, 255)
+        )
+
+    sized(disc()).to_surface(surface, setcolor=run.colors[0], unsetcolor=None)
+    for layer, color in zip(run.layers, run.colors[1:]):
+        mask = sized(layer)
+        mask.to_surface(surface, setcolor=shade(color, 0.55), unsetcolor=None)
+        for x, y, light in ((2, 3, 0.78), (4, 6, 1)):
+            lit = mask.overlap_mask(mask, (x * scale, y * scale))
+            lit.to_surface(surface, setcolor=shade(color, light), unsetcolor=None)
+    return surface
+
+
+def framed(run):
+    """The finished print."""
+    paper = pygame.Surface((1440, 960), 0, 32)
+    paper.fill(TABLE)
+    paper.blit(paint(run, 960), (240, 0))
+    return paper
+
+
+@lru_cache(None)
+def sample(folds):
+    """A sheet cut by a wandering blade, for the menu."""
+    run = Run(folds, SAMPLES[folds])
+    wander = random.Random(SAMPLES[folds])
+    while len(run.fallen) < 12 and run.length < 2400:
+        turn = wander.choice((-TIGHT, -TURN, TURN, TIGHT))
+        for _ in range(wander.randint(40, 150)):
+            run.step(turn)
+    picture = pygame.Surface((444, 296), 0, 32)
+    picture.fill(TABLE)
+    picture.blit(pygame.transform.smoothscale(paint(run), (296, 296)), (74, 0))
+    return picture
+
+
+SAMPLES = {4: 4, 5: 2, 6: 3, 8: 2}
+
+
+def read_best():
+    try:
+        best = json.loads(SAVE.read_text())["best"]
+        return {folds: int(best.get(str(folds), 0)) for folds in FOLDS}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return dict.fromkeys(FOLDS, 0)
+
+
+def write_best(best):
+    try:
+        SAVE.parent.mkdir(parents=True, exist_ok=True)
+        part = SAVE.with_suffix(".part")
+        part.write_text(json.dumps({"best": best}))
+        os.replace(part, SAVE)
+    except OSError as error:
+        print("Paper Cut:", error, flush=True)
+
+
+@lru_cache(None)
+def font(face, size):
+    return pygame.font.Font(str(ROOT / "fonts" / f"{face}.ttf"), size)
+
+
+def chimes():
+    """A rising pentatonic scale for the dots, and a snip for every other piece."""
+    try:
+        pygame.mixer.init(22050, -16, 1, 512, allowedchanges=0)
+    except pygame.error:
+        return [], None
+    notes = []
+    for hz in (392, 440, 523, 587, 659, 784, 880, 1047):
+        wave = array("h", (int(5500 * math.sin(i * math.tau * hz / 22050) * (1 - i / 6000) ** 2) for i in range(6000)))
+        notes.append(pygame.mixer.Sound(buffer=wave))
+    hiss = random.Random(1)
+    snip = array("h", (int(hiss.uniform(-3500, 3500) * (1 - i / 1300) ** 3) for i in range(1300)))
+    return notes, pygame.mixer.Sound(buffer=snip)
+
+
+class Scrap:
+    """A piece of paper on its way to the floor."""
+
+    def __init__(self, sheet, part, spin):
+        box = part.get_bounding_rects()[0].unionall(part.get_bounding_rects())
+        shape = pygame.Mask(box.size)
+        shape.draw(part, (-box.x, -box.y))
+        color = pygame.Surface(box.size, pygame.SRCALPHA)
+        color.blit(sheet, (0, 0), box)
+        self.image = pygame.Surface(box.size, pygame.SRCALPHA)
+        shape.to_surface(self.image, setsurface=color, unsetcolor=None)
+        self.pos = Point(box.center)
+        out = self.pos - MIDDLE
+        self.speed = (out.normalize() * 70 if out.length() > 1 else Point()) + Point(0, -60)
+        self.spin, self.age = spin, 0
+
+    def fall(self, seconds):
+        self.age += seconds
+        self.speed.y += 900 * seconds
+        self.pos += self.speed * seconds
+
+    def draw(self, screen, left):
+        image = pygame.transform.rotate(self.image, self.spin * self.age)
+        screen.blit(image, image.get_rect(center=self.pos + (left, 0)))
+
+
+class Game:
+    def __init__(self, screen, library, sounds=((), None)):
+        self.screen, self.library = screen, library
+        self.notes, self.snip = sounds
+        self.best = read_best()
+        self.folds = 6
+        self.state = "menu"
+        self.run = None
+
+    @property
+    def moving(self):
+        return self.state in ("cut", "crash")
+
+    def start(self):
+        self.run = Run(self.folds)
+        self.sheet = pygame.Surface((SIDE, SIDE), 0, 32)
+        self.repaint()
+        self.scraps = []
+        self.state = "cut"
+        self.caught = 0
+        self.warning = self.record = self.error = False
+        self.number = None
+
+    def repaint(self):
+        self.sheet.fill(TABLE)
+        self.sheet.blit(paint(self.run), (0, 0))
+
+    def finish(self):
+        self.state = "result"
+        self.day = date.today()
+        self.paper = framed(self.run)
+        self.print = pygame.transform.smoothscale(self.paper, SIZE)
+        self.proof = pygame.transform.smoothscale(self.paper, (480, 320))
+
+    def end(self):
+        self.record = self.run.score > self.best[self.folds]
+        if self.record:
+            self.best[self.folds] = self.run.score
+            write_best(self.best)
+
+    def save(self):
+        run = self.run
+        png = io.BytesIO()
+        pygame.image.save(self.paper, png, "print.png")
+        about = f"Generated on Art Console. {run.folds} folds, {run.pieces} pieces cut away, {run.score} points."
+        try:
+            self.number = self.library.add_print(png.getvalue(), "Paper Cut", "Game drawing", self.day, about)
+            self.error = False
+        except (OSError, ET.ParseError) as error:
+            print("Paper Cut:", error, flush=True)
+            self.error = True
+
+    def press(self, key):
+        if self.state == "menu":
+            if key in BACK:
+                self.state = "exit"
+            elif key in GO:
+                self.start()
+            elif key in (pygame.K_UP, pygame.K_DOWN):
+                step = 1 if key == pygame.K_DOWN else -1
+                self.folds = FOLDS[(FOLDS.index(self.folds) + step) % len(FOLDS)]
+        elif self.state == "cut":
+            if key in BACK:
+                self.state = "pause"
+        elif self.state == "pause":
+            if key in GO:
+                self.state = "cut"
+            elif key in BACK:
+                self.end()
+                self.finish()
+        elif self.state == "view":
+            if key in (*BACK, *GO, pygame.K_x):
+                self.state = "result"
+        elif self.state == "result":
+            if key in GO:
+                self.start()
+            elif key in BACK:
+                self.state = "menu"
+            elif key == pygame.K_x:
+                self.state = "view"
+            elif key == pygame.K_y and self.number is None:
+                self.save()
+
+    def update(self, seconds, steer, tight):
+        if not self.moving:
+            return
+        for scrap in self.scraps:
+            scrap.fall(seconds)
+        self.scraps = [scrap for scrap in self.scraps if scrap.age < 1.2]
+        if self.state == "crash":
+            self.crashed += seconds
+            if self.crashed > 1:
+                self.finish()
+            return
+        run = self.run
+        run.advance(min(seconds, 0.05), steer, tight)
+        for parts, dots in run.fallen:
+            self.scraps += [Scrap(self.sheet, part, random.uniform(-200, 200)) for part in parts if part.count() > 60]
+            if dots and self.notes:
+                self.notes[self.caught % len(self.notes)].play()
+            elif self.snip:
+                self.snip.play()
+            self.caught += len(dots)
+        if run.fallen:
+            self.repaint()
+        for corner in run.snips:
+            self.sheet.fill(INK, (corner, (3, 3)))
+        run.fallen, run.snips = [], []
+        self.warning = not run.safe and run.risky(steer, tight)
+        if run.over:
+            self.state, self.crashed = "crash", 0
+            self.end()
+
+    # -- drawing
+
+    def text(self, words, x, y, size=24, face="HostGrotesk-SemiBold", anchor="midleft", color=INK):
+        image = font(face, size).render(str(words), True, color)
+        return self.screen.blit(image, image.get_rect(**{anchor: (x, y)}))
+
+    def rule(self, x, y, w, h=2):
+        self.screen.fill(INK, (x, y, w, h))
+
+    def footer(self, *actions):
+        self.rule(10, 410, 700)
+        for i, action in enumerate(actions):
+            x, end = 10 + 700 * i // len(actions), 10 + 700 * (i + 1) // len(actions)
+            if i:
+                self.rule(x - 1, 412, 2, 58)
+            self.text(action, (x + end) // 2, 441, 23, anchor="center")
+
+    def menu(self):
+        self.rule(264, 10, 2, 400)
+        self.text("Paper Cut", 20, 55, 52, "HostGrotesk-Display")
+        for i, folds in enumerate(FOLDS):
+            top = 100 + i * 52
+            self.rule(10, top, 254)
+            if folds == self.folds:
+                self.screen.fill(YELLOW, (10, top + 2, 254, 50))
+            self.text(f"{folds} folds", 22, top + 26, 28)
+        self.rule(10, 308, 254)
+        self.text("Best", 22, 359, 30)
+        self.text(self.best[self.folds], 250, 359, 47, "HostGrotesk-Display", "midright")
+        self.screen.blit(sample(self.folds), (266, 10))
+        self.rule(266, 306, 444)
+        self.text("Left / Right to steer. Hold A to turn tighter.", 278, 332, 21)
+        self.text("Cut around dots to keep the blade sharp.", 278, 359, 21)
+        self.text("Don't cut where you can see the table.", 278, 386, 21)
+        self.footer("Up / Down   Folds", "A   Play", "B   Exit")
+
+    def board(self):
+        run, screen = self.run, self.screen
+        left = (SIZE[0] - SIDE) // 2
+        screen.fill(TABLE)
+        screen.blit(self.sheet, (left, 0))
+        shift = Point(left, 0)
+        for dot in run.dots:
+            for color, radius in ((PAPER, 11), (INK, 9), (YELLOW, 7)):
+                pygame.draw.circle(screen, color, dot + shift, radius)
+        if run.fresh:
+            for tail, tip in zip(run.copies(run.fresh[0]), run.copies(run.pos)):
+                pygame.draw.line(screen, INK, tail + shift, tip + shift, 3)
+                pygame.draw.circle(screen, INK, tip + shift, 4)
+                pygame.draw.circle(screen, PAPER, tip + shift, 2)
+        for scrap in self.scraps:
+            scrap.draw(screen, left)
+        alarm = self.warning or self.state == "crash"
+        for color, size in ((PAPER, 16), (INK, 13), (RED if alarm else YELLOW, 8)):
+            tip = [run.pos + shift + run.direction.rotate(angle) * size for angle in (0, 140, 220)]
+            pygame.draw.polygon(screen, color, tip)
+        if self.state == "crash":
+            pygame.draw.circle(screen, RED, run.pos + shift, 12 + 60 * self.crashed, 4)
+            plate = pygame.Rect(0, 0, 340, 76)
+            plate.center = 360, 240
+            screen.fill(PAPER, plate)
+            pygame.draw.rect(screen, INK, plate.inflate(-8, -8), 2)
+            self.text(run.over, 360, 240, 45, "HostGrotesk-Display", "center")
+        self.text(run.score, 20, 36, 47, "HostGrotesk-Display", color=PAPER)
+        # How sharp the blade is
+        low = run.sharp < SHARP / 4
+        self.text("Blade", 700, 30, 21, anchor="midright", color=RED if low else PAPER)
+        pygame.draw.rect(screen, PAPER, (680, 50, 20, 380), 2)
+        height = round(372 * max(0, run.sharp) / SHARP)
+        screen.fill(RED if low else YELLOW, (684, 426 - height, 12, height))
+
+    def result(self):
+        run = self.run
+        self.text(f"{run.score} point{'' if run.score == 1 else 's'}", 22, 49, 50, "HostGrotesk-Display")
+        self.text(self.day.strftime("%d %b %Y"), 695, 49, 22, "GeistMono-Regular", "midright")
+        self.rule(10, 88, 700)
+        self.screen.blit(self.proof, (10, 90))
+        self.rule(490, 90, 2, 320)
+        facts = (
+            ("Best", self.best[run.folds]),
+            ("Folds", run.folds),
+            ("Pieces", run.pieces),
+            ("Cut", f"{run.length:,} px"),
+        )
+        for i, (label, count) in enumerate(facts):
+            self.text(label, 504, 122 + 63 * i, 24)
+            self.text(count, 698, 122 + 63 * i, 21, "GeistMono-Regular", "midright")
+            self.rule(492, 153 + 63 * i, 218)
+        self.screen.fill(YELLOW, (492, 344, 218, 66))
+        status = "New best" if self.record else run.over or "Run over"
+        if self.error:
+            status = "Save failed"
+        elif self.number is not None:
+            status = "Saved to Art"
+        self.text(status, 601, 377, 24, anchor="center")
+        save = ["Y   Retry" if self.error else "Y   Save to Art"] if self.number is None else []
+        self.footer("A   Again", "X   View", *save, "B   Back")
+
+    def draw(self):
+        if self.moving:
+            self.board()
+        elif self.state == "pause":
+            self.board()
+            self.screen.fill(PAPER, (0, 408, 720, 72))
+            pygame.draw.rect(self.screen, INK, (8, 410, 704, 62), 2)
+            self.footer("A   Resume", "B   End run")
+        elif self.state == "view":
+            self.screen.blit(self.print, (0, 0))
+        else:
+            self.screen.fill(PAPER)
+            pygame.draw.rect(self.screen, INK, (8, 8, 704, 464), 2)
+            (self.menu if self.state == "menu" else self.result)()
+
+
+def main():
+    pygame.display.init()
+    pygame.font.init()
+    pygame.display.set_caption("Paper Cut")
+    try:
+        screen = pygame.display.set_mode(SIZE, pygame.FULLSCREEN | pygame.SCALED if ON_CONSOLE else 0)
+    except pygame.error:
+        screen = pygame.display.set_mode(SIZE)
+    pygame.mouse.set_visible(False)
+    game = Game(screen, Library(USERDATA), chimes())
+    clock = pygame.time.Clock()
+    while game.state != "exit":
+        game.draw()
+        pygame.display.flip()
+        # Static pages can sleep until the next button press.
+        if game.moving:
+            seconds = clock.tick(60) / 1000
+            events = pygame.event.get()
+        else:
+            events = [pygame.event.wait()]
+            clock.tick()
+            seconds = 0
+        for event in events:
+            if event.type == pygame.QUIT or (
+                event.type == pygame.KEYDOWN and event.key == pygame.K_F4 and event.mod & pygame.KMOD_ALT
+            ):
+                return
+            if event.type == pygame.KEYDOWN:
+                game.press(event.key)
+        keys = pygame.key.get_pressed()
+        game.update(seconds, int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT]), keys[pygame.K_a])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        pygame.quit()

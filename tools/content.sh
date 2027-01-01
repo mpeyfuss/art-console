@@ -17,8 +17,8 @@ copy --exclude /version build/page/ "$to/page/"
 	git log -1 --format=%ct
 } >"$to/page/version"
 copy fonts/ "$to/fonts/"
-cp games/name-that-xcopy/*.pygame games/one-line/*.pygame games/swing/*.pygame games/meet/*.pygame "$to/games/"
-for game in one-line swing; do
+cp games/name-that-xcopy/*.pygame games/one-line/*.pygame games/swing/*.pygame games/paper-cut/*.pygame games/meet/*.pygame "$to/games/"
+for game in one-line swing paper-cut; do
 	mkdir -p "$to/games/$game"
 	cp "games/$game/cover.png" "$to/games/$game/"
 done
