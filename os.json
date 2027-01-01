@@ -1,8 +1,8 @@
 {
- "tag": "os-20270101-002123",
- "file": "art-console-os-20270101-002123.img.gz",
- "sha256": "de593886dc2e97e32c79cf0eae363b2a30f50871e560b1f29be4b5e2764435b9",
+ "tag": "os-20270101-004452",
+ "file": "art-console-os-20270101-004452.img.gz",
+ "sha256": "3d045cc62f64a1722b24e3c16bd5323dcc0f277436d298f29c3fc67e2e23e9c8",
  "size": 1073741824,
- "os": "fe82a4cd4809",
+ "os": "792b39af11a1",
  "pictures": "95dfcd47ba3033c0f0384d04808d1856e91814ec6485b29aa096407e986d1caa"
 }
